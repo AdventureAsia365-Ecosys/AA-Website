@@ -126,7 +126,9 @@ jobs:
           done
           miss=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "${url}no-such-page-$(date +%s)")
           [ "$miss" = "404" ] || { echo "::error::a missing page answered $miss, expected 404"; fail=1; }
-          curl -sS --max-time 20 "$url" | grep -q "Adventure Asia Partner" || { echo "::error::the page text is not the site"; fail=1; }
+          # read the page into a variable first: `curl | grep -q` closes the pipe early and pipefail turns curl (23) into a failure
+          page=$(curl -sS --max-time 20 "$url")
+          grep -q "Adventure Asia Partner" <<<"$page" || { echo "::error::the page text is not the site"; fail=1; }
           for asset in assets/img/adventure-asia-logo.png assets/fonts/poppins-latin-400-normal.woff2 assets/js/site.js; do
             ac=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "${url}${asset}")
             [ "$ac" = "200" ] || { echo "::error::${asset} answered $ac"; fail=1; }
