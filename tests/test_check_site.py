@@ -20,7 +20,8 @@ GOOD = """<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="robots" content="noindex, nofollow"><title>Lantern Bay Travel</title>
 <link rel="stylesheet" href="/assets/css/site.css"><script src="/assets/js/theme.js"></script></head>
-<body><main><h1>Lantern Bay Travel</h1><p>from 12 USD / month</p>
+<body><header><a class="brand" href="#top"><img src="/assets/img/adventure-asia-logo.png" alt="Adventure Asia">
+<span class="brand-suffix">Partner</span></a></header><main><h1>Lantern Bay Travel</h1><p>from 12 USD / month</p>
 <a href="#pricing">Prices</a> <a href="mailto:hello@example.test?subject=Demo">Book a demo</a></main></body>
 </html>
 """
@@ -96,6 +97,62 @@ class HtmlRulesTest(unittest.TestCase):
         self.assertTrue(any("12-digit" in f for f in findings(html)))
 
 
+    def test_logo_required_with_alt_and_partner(self) -> None:
+        cases = {
+            "no logo": GOOD.replace('<img src="/assets/img/adventure-asia-logo.png" alt="Adventure Asia">',
+                                    '<svg aria-hidden="true"></svg>'),
+            "alt": GOOD.replace('alt="Adventure Asia"', 'alt=""'),
+            "suffix": GOOD.replace('<span class="brand-suffix">Partner</span>', ""),
+        }
+        for label, html in cases.items():
+            with self.subTest(case=label):
+                out = findings(html)
+                self.assertTrue(any(": logo:" in f for f in out), out)
+
+    def test_site_paths_must_exist_in_the_output(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            dist = Path(tmp)
+            (dist / "assets" / "css").mkdir(parents=True)
+            (dist / "assets" / "css" / "site.css").write_text("", encoding="utf-8")
+            (dist / "index.html").write_text("", encoding="utf-8")
+            html = GOOD.replace("<main>", '<main><a href="/">home</a><a href="/#pricing">p</a>')
+            out = check_site.check_html(Path("index.html"), html, EMAIL, dist)
+            missing = sorted(f for f in out if ": missing:" in f)
+            self.assertEqual(len(missing), 2, out)  # theme.js and the logo
+            self.assertIn("theme.js", missing[1])
+            self.assertIn("adventure-asia-logo.png", missing[0])
+
+
+class JsRulesTest(unittest.TestCase):
+    def test_clean_script(self) -> None:
+        js = (
+            "// localStorage is never used here (comment only)\n"
+            "/* fetch( in a comment */\n"
+            'var NS = "http://www.w3.org/2000/svg"; el.style.setProperty("--i", "1");\n'
+            "el.classList.add('on'); navigator.clipboard.writeText(addr);\n"
+        )
+        self.assertEqual(check_site.check_js(Path("a.js"), js), [])
+
+    def test_refused_patterns(self) -> None:
+        for js, rule in (
+            ('localStorage.setItem("theme", "dark");', "storage"),
+            ("sessionStorage.clear();", "storage"),
+            ('document.cookie = "a=1";', "storage"),
+            ('fetch("/api");', "network"),
+            ("new XMLHttpRequest();", "network"),
+            ("navigator.sendBeacon(u);", "network"),
+            ('var u = "https://cdn.example.test/x.js";', "network"),
+            ('eval("1");', "csp"),
+            ('new Function("return 1");', "csp"),
+            ('setTimeout("go()", 10);', "csp"),
+            ("el.innerHTML = '<span style=\"color:red\">x</span>';", "csp"),
+            ('el.setAttribute("style", "color:red");', "csp"),
+        ):
+            with self.subTest(js=js):
+                out = check_site.check_js(Path("a.js"), js)
+                self.assertTrue(any(f": {rule}:" in f for f in out), out)
+
+
 class CssRulesTest(unittest.TestCase):
     def test_clean_css(self) -> None:
         self.assertEqual(check_site.check_css(Path("a.css"), ":root{--web-x:1px} body{color:var(--aa-ink)}"), [])
@@ -107,6 +164,16 @@ class CssRulesTest(unittest.TestCase):
     def test_data_url_and_comments_allowed(self) -> None:
         css = "/* @import ignored, --aa-x: ignored */ p{background:url(data:image/svg+xml;base64,AA==)}"
         self.assertEqual(check_site.check_css(Path("a.css"), css), [])
+
+    def test_url_to_a_missing_file_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            dist = Path(tmp)
+            (dist / "assets" / "fonts").mkdir(parents=True)
+            (dist / "assets" / "fonts" / "a.woff2").write_bytes(b"x")
+            css = 'src:url(/assets/fonts/a.woff2) format("woff2");src:url("/assets/fonts/b.woff2")'
+            out = check_site.check_css(Path("a.css"), css, dist)
+            self.assertEqual(len(out), 1, out)
+            self.assertIn("b.woff2", out[0])
 
     def test_kit_token_definition_refused(self) -> None:
         out = check_site.check_css(Path("a.css"), ":root{--aa-accent:#000}")
@@ -149,13 +216,52 @@ class KitLockTest(unittest.TestCase):
         self.assertTrue(any("ref must be" in f for f in check_site.check_kit_lock(self.repo)))
 
 
+class LogoFileTest(unittest.TestCase):
+    def test_logo_file_must_be_a_png(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            dist = Path(tmp)
+            self.assertTrue(any("missing" in f for f in check_site.check_logo_file(dist)))
+            logo = dist / "assets" / "img" / "adventure-asia-logo.png"
+            logo.parent.mkdir(parents=True)
+            logo.write_bytes(b"<svg/>")
+            self.assertTrue(any("not a PNG" in f for f in check_site.check_logo_file(dist)))
+            logo.write_bytes(check_site.PNG_MAGIC + b"rest")
+            self.assertEqual(check_site.check_logo_file(dist), [])
+
+    def test_repo_logo_is_the_apps_logo(self) -> None:
+        """Same bytes as the CIS app logo when the workspace checkout is next to this repo (skipped in CI)."""
+        cis = ROOT.parent / "AA-CIS-App" / "frontend" / "public" / "assets" / "adventure-asia-logo.png"
+        if not cis.is_file():
+            self.skipTest("AA-CIS-App checkout not next to this repo")
+        self.assertEqual((ROOT / "site" / "assets" / "img" / "adventure-asia-logo.png").read_bytes(), cis.read_bytes())
+
+
+def fake_fonts(tmp: Path) -> Path:
+    """A node_modules stand-in with the font files the build copies (the unit tests run before `npm ci`)."""
+    root = tmp / "node_modules"
+    for package, name in build.FONT_FILES:
+        f = root / package / "files" / name
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(b"wOF2 test")
+    return root
+
+
 class RepoSiteTest(unittest.TestCase):
     def test_built_repo_site_passes(self) -> None:
         """The real site, built from the real price file, passes every rule (what CI and the deploy run)."""
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "dist"
-            build.build(ROOT / "site", ROOT / "content" / "pricing.json", out)
+            build.build(ROOT / "site", ROOT / "content" / "pricing.json", out, fake_fonts(Path(tmp)))
             self.assertEqual(check_site.check(out, ROOT, ROOT / "content" / "pricing.json"), [])
+
+    def test_built_repo_site_without_fonts_is_refused(self) -> None:
+        """fonts.css names files the build must copy: without them the missing rule fires."""
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "dist"
+            build.build(ROOT / "site", ROOT / "content" / "pricing.json", out)
+            found = check_site.check(out, ROOT, ROOT / "content" / "pricing.json")
+            self.assertTrue(any("fonts.css: missing:" in f for f in found), found)
+            self.assertTrue(all(": missing: '/assets/fonts/" in f for f in found), found)
 
     def test_built_page_shows_the_launch_prices(self) -> None:
         pricing = json.loads((ROOT / "content" / "pricing.json").read_text(encoding="utf-8"))
@@ -169,7 +275,8 @@ class RepoSiteTest(unittest.TestCase):
             pricing["tripplanner"]["hosted"],
             pricing["content"]["enterprise_floor"],
         ):
-            self.assertIn(f"</span> {value} <span", html)
+            self.assertIn(f'<span class="amt">{value}</span>', html)
+        self.assertIn(f"<b>{pricing['content']['starter']} USD</b> a month", html)
         self.assertIn("USD", html)
 
     def test_built_page_states_the_founding_terms(self) -> None:
@@ -188,7 +295,7 @@ class RepoSiteTest(unittest.TestCase):
         self.assertEqual(text.count("onboarding fee"), 1)
         ctx = build.context(build.load_pricing(ROOT / "content" / "pricing.json"))
         self.assertIn(f"months on {ctx['derived']['founding_plans']}{ctx['derived']['founding_not_on']}.", text)
-        self.assertIn(f"Take {ctx['derived']['combo_products']} together:", text)
+        self.assertIn(f"Take {ctx['derived']['combo_products']} together.", text)
 
 
 if __name__ == "__main__":

@@ -61,5 +61,22 @@ class WorkflowTest(unittest.TestCase):
         self.assertNotRegex(steps[0], r"(?m)^\s*mask-aws-account-id:\s*true\s*$")
 
 
+class BuildNeedsPackagesTest(unittest.TestCase):
+    def test_npm_ci_runs_before_every_build(self) -> None:
+        """tools/build.py copies the fonts from node_modules: a workflow that builds must run `npm ci` first."""
+        found = 0
+        for path in sorted(WORKFLOWS.glob("*.y*ml")):
+            text = path.read_text(encoding="utf-8")
+            for job in re.split(r"(?m)^  [\w-]+:\n", text)[1:]:
+                build_at = job.find("tools/build.py")
+                if build_at == -1:
+                    continue
+                found += 1
+                with self.subTest(workflow=path.name):
+                    ci_at = job.find("npm ci")
+                    self.assertTrue(0 <= ci_at < build_at, "npm ci must come before tools/build.py in the job")
+        self.assertGreaterEqual(found, 3, "CI site, CI browser and the deploy build the site")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -2,7 +2,9 @@
 
 The public commercial site of **Adventure Asia Partner**: one English page that says what Adventure Asia sells to
 travel agencies (Content Studio, CRM, TripPlanner), shows the starting prices in USD, and lets an agency ask for a
-demo by e-mail. Static HTML and CSS, no framework, no server, no cookie, no tracker.
+demo by e-mail. Static HTML, CSS and two ES-module script files, no framework, no server, no cookie, no tracker.
+Version 2 follows the design the tech lead approved on 29/11/2026 (Mockup D: hero route map, product demos, route
+steps, plan cards with an estimator, founding offer), on `https://partners.lumiguides.it.com` (noindex).
 
 Slice 1 of the commercial site plan. Later slices add the CRM business-inquiry form, the pricing page with a
 calculator, product pages, the legal pages and the official domain (see [CONTEXT.md](CONTEXT.md)).
@@ -15,22 +17,28 @@ calculator, product pages, the legal pages and the official domain (see [CONTEXT
 | `site/assets/css/site.css` | Site styles. Uses the UI kit tokens only; defines its own variables as `--web-*`, never `--aa-*`. |
 | `site/assets/kit/tokens.css` | Byte copy of the AA-CIS-App UI kit token file (light and dark), pinned in `kit.lock.json`. Never edit it here. |
 | `site/assets/js/theme.js` | Follows the visitor's light / dark setting (`data-theme`). No storage, no network. |
+| `site/assets/js/site.js` | The interactive parts (hero route tour, product demos, estimator, copy button), an ES module. Reads every price from the `data-pricing` attribute the build writes; no number of its own. No storage, no network, no `style=""` (the CSP refuses it). |
+| `site/assets/css/fonts.css` | `@font-face` for Fahkwang, Poppins and IBM Plex Mono (Latin). The woff2 files are not in git: the build copies them from the pinned `@fontsource` packages. |
+| `site/assets/img/adventure-asia-logo.png` | The Adventure Asia logo, the same file as the CIS, Booking and Partner apps. |
 | `content/pricing.json` | Prices, commercial terms and the contact address: a reviewed snapshot of what the administrator keeps in the CIS admin. USD only. Two terms are lists (the founding-offer plans and the combo products, same keys as the CIS settings); the page text naming those plans and products is written from them. |
-| `tools/build.py` | Builds `dist/`: copies `site/` and fills the placeholders. Fails on an unknown placeholder, a bad price or a list term naming an unknown plan or product. |
-| `tools/check_site.py` | Site rules on `dist/`: English only, noindex, no inline script or style, no third-party origin, USD only, no forbidden claim, kit copy matches the lock. |
+| `tools/build.py` | Builds `dist/`: copies `site/`, fills the placeholders and copies the fonts from `node_modules` (`npm ci` first). Fails on an unknown placeholder, a bad price, a list term naming an unknown plan or product, or a missing font. |
+| `tools/check_site.py` | Site rules on `dist/`: English only, noindex, no inline script or style, no third-party origin, USD only, no forbidden claim, the real logo next to "Partner", no missing file, no browser storage / network call / eval / inline style in the scripts, kit copy matches the lock. |
 | `tools/repo/lean_guard.py` | Lean repo guard, a byte copy of the AA-Ecosys root copy. |
-| `tests/` | Unit tests of the two tools (stdlib `unittest`). |
+| `tests/` | Unit tests of the two tools and the workflow rules (stdlib `unittest`). |
+| `tests/browser/` | Headless check (Playwright): `serve.mjs` serves `dist/` with the edge headers (`edge-headers.json`, a copy of the Infra CSP), `site.spec.mjs` fails on any CSP violation or console error. |
 
 ## Run locally
 
 Python 3.9+ and Node 22.
 
 ```bash
+npm ci                                            # pinned packages: fonts, html-validate, Playwright
 python3 -B -m unittest discover -s tests          # unit tests
-python3 -B tools/build.py                         # writes dist/
+python3 -B tools/build.py                         # writes dist/ (fonts from node_modules)
 python3 -B tools/check_site.py                    # site rules on dist/
-npm ci && npx html-validate "dist/**/*.html"      # HTML validation (version pinned in package-lock.json)
-python3 -m http.server 8000 --directory dist      # open http://localhost:8000
+npx html-validate "dist/**/*.html"                # HTML validation
+npx playwright install chromium && npx playwright test   # headless check under the production CSP
+node tests/browser/serve.mjs                      # open http://127.0.0.1:4178 with the edge headers
 ```
 
 ## Change the page
@@ -47,13 +55,14 @@ python3 -m http.server 8000 --directory dist      # open http://localhost:8000
 
 | Workflow | When | What |
 |---|---|---|
-| `ci.yml` | every pull request, push to main | unit tests, build, site rules, html-validate; lean repo guard |
+| `ci.yml` | every pull request, push to main | unit tests, build, site rules, html-validate; headless check under the production CSP; lean repo guard |
 | `secret-scan.yml` | every pull request | gitleaks on the lines a pull request adds and on its squash preview |
 | `secret-scan-history.yml` | nightly, push to main | gitleaks on every commit of every branch and pull request head |
 | `pr-title.yml` | every pull request | conventional title, Linear ids only on the `Refs` line |
-| `deploy.yml` | push to main, on demand | build, `aws s3 sync` to the private bucket, CloudFront invalidation, live check |
+| `deploy.yml` | push to main, on demand | build, `aws s3 sync` to the private bucket, CloudFront invalidation, live check (headers, 404, logo, a font, the script) |
 
-Hosting is in AA-CIS-Infra (`accounts/aa365/website_edge.tf`): a private S3 bucket behind CloudFront with origin
+Hosting is in AA-CIS-Infra (`accounts/aa365/website_edge.tf`): the host `partners.lumiguides.it.com` (ACM certificate
+and alias records in the public Route 53 zone of the same account), a private S3 bucket behind CloudFront with origin
 access control, security headers (HSTS, nosniff, frame deny, strict CSP, `X-Robots-Tag: noindex`), no WAF (a
 CloudFront web ACL costs about 5 USD a month; the site is static and takes no input). The deploy assumes the OIDC
 role `aa-website-dev-deploy`; its ARN, the bucket and the distribution id are secrets of the `dev` environment.

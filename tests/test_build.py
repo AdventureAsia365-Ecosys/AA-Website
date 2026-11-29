@@ -170,6 +170,42 @@ class BuildTest(unittest.TestCase):
         rc = build.main(["--site", str(self.site), "--pricing", str(self.pricing), "--out", str(self.dir / "d")])
         self.assertEqual(rc, 1)
 
+    def test_pricing_json_is_attribute_safe_and_complete(self) -> None:
+        """The page script reads every price from one data attribute: escaped quotes, no '{{' left for the
+        placeholder check, and the derived plan / product wording included."""
+        import html as html_mod
+
+        self.page('<div data-pricing="{{derived.pricing_json}}"></div>')
+        out = self.dir / "dist"
+        build.build(self.site, self.pricing, out)
+        text = (out / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn("{", text)
+        self.assertNotIn('"currency"', text)
+        raw = text.split('data-pricing="', 1)[1].split('"', 1)[0]
+        data = json.loads(html_mod.unescape(raw))
+        self.assertEqual(data["currency"], "USD")
+        self.assertEqual(data["content"]["growth"], 20)
+        self.assertEqual(data["terms"]["combo_products"], ["content", "crm", "tripplanner"])
+        self.assertEqual(set(data["text"]), {"founding_plans", "founding_not_on", "combo_products"})
+        self.assertNotIn("contact", data)
+
+    def test_fonts_are_copied_from_the_packages(self) -> None:
+        fonts = self.dir / "node_modules"
+        for package, name in build.FONT_FILES:
+            f = fonts / package / "files" / name
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_bytes(b"wOF2 test")
+        self.page("<p>x</p>")
+        out = self.dir / "dist"
+        build.build(self.site, self.pricing, out, fonts)
+        for _, name in build.FONT_FILES:
+            self.assertEqual((out / "assets" / "fonts" / name).read_bytes(), b"wOF2 test")
+
+    def test_missing_font_fails(self) -> None:
+        self.page("<p>x</p>")
+        with self.assertRaisesRegex(build.BuildError, "npm ci"):
+            build.build(self.site, self.pricing, self.dir / "dist", self.dir / "no_modules")
+
     def test_repo_site_builds(self) -> None:
         """The real site and price file build without an unknown placeholder."""
         out = self.dir / "real"

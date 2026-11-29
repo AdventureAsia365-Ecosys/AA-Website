@@ -18,13 +18,16 @@ Decisions this repo follows (tech lead, 27/11/2026, commercial advisory S295):
 | Founding offer | Free pilot until go-live, on demo (synthetic) data only until the lawyer approves the contract set and the pilot letter and DPA are signed; then 30 % off for 12 months (10 agencies, not on Starter), price locked 12 months; no onboarding fee during the founding phase. The plans the offer covers and the combo products are CIS list settings copied into `content/pricing.json`, never page copy. |
 | Demo requests | The demo button is an e-mail link (`mailto:`) to the company mailbox until a lawyer approves the site's privacy notice; then the CRM business-inquiry form (slice 2). |
 | Indexing | `noindex` (meta tag and `X-Robots-Tag` header) until the legal pages exist. |
-| Domain | A sub-domain of the company domain once its DNS is available; until then the CloudFront default host. Never the Dev domain. |
+| Domain | `partners.lumiguides.it.com` (tech lead, 29/11/2026, S298: a sub-domain of the Dev domain, noindex, until the company domain's DNS is available); the official domain is slice 6. |
+| Design | Mockup D, approved by the tech lead on 29/11/2026 (S298): kit tokens (gold / slate / cream, Fahkwang + Poppins, pill buttons), the real Adventure Asia logo next to "Partner", system light / dark only (no stored theme). |
 
 ## Boundaries
 
-- **Static only.** HTML, CSS and one small script file; no server, no API call, no form post, no cookie, no
-  tracker, no third-party origin (fonts, analytics, scripts). The Content-Security-Policy is set at the edge and
-  allows the site's own files only.
+- **Static only.** HTML, CSS and ES-module script files built by `tools/build.py` (no framework: a Next.js static
+  export writes inline `<script>` tags, which the edge CSP `script-src 'self'` refuses); no server, no API call, no
+  form post, no cookie, no browser storage, no tracker, no third-party origin (fonts are self-hosted from the pinned
+  `@fontsource` packages). The Content-Security-Policy is set at the edge and allows the site's own files only; a
+  headless check (`tests/browser/`) runs the page under it in CI.
 - **No data collected.** The page takes no input. Slice 2 embeds the CRM's hosted form (an iframe from the CRM
   client host); the site never stores or forwards personal data itself.
 - **Prices are data owned by the CIS admin.** `content/pricing.json` is a reviewed snapshot; the CIS admin is the
@@ -39,7 +42,8 @@ Decisions this repo follows (tech lead, 27/11/2026, commercial advisory S295):
 
 ## Hosting
 
-AA-CIS-Infra `accounts/aa365/website_edge.tf` (acc2): private S3 bucket (Block Public Access, owner enforced, SSE-S3,
+AA-CIS-Infra `accounts/aa365/website_edge.tf` (acc2): the host `partners.lumiguides.it.com` (ACM certificate in
+us-east-1 and alias records in the public Route 53 zone `lumiguides.it.com` of the same account), private S3 bucket (Block Public Access, owner enforced, SSE-S3,
 versioned with a short noncurrent expiry), CloudFront with origin access control, a response headers policy with the
 security headers, `index.html` as the default root object and `404.html` for a missing page. The GitHub OIDC role
 `aa-website-dev-deploy` syncs the bucket and invalidates the distribution (`.github/workflows/deploy.yml`). No WAF:
@@ -49,7 +53,7 @@ a CloudFront web ACL is not free and the site takes no input.
 
 | # | Slice | State |
 |---|---|---|
-| 1 | One-page site, demo by e-mail, S3 + CloudFront | this repo |
+| 1 | One-page site, demo by e-mail, S3 + CloudFront; v2 = Mockup D on `partners.lumiguides.it.com` | this repo |
 | 2 | CRM business-inquiry form (iframe) + the AA Sales tenant, behind a switch | after the lawyer approves the privacy notice |
 | 3 | Public CIS plan endpoint + pricing page and calculator | planned |
 | 4 | Product pages | planned |

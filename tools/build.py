@@ -13,17 +13,25 @@ product keys). The page never names those plans or products itself: {{derived.fo
 {{derived.founding_not_on}} and {{derived.combo_products}} are written from the lists, so a change in the CIS admin is a
 change of this file only.
 
+{{derived.pricing_json}} is the whole price file (numbers, the two lists and the derived plan / product wording) as
+HTML-escaped JSON for a data attribute: the page script (assets/js/site.js) reads every price and term from it, so the
+plan cards and the estimator never carry a number of their own.
+
+Fonts: the woff2 files are not in git. The build copies FONT_FILES from the pinned @fontsource packages
+(node_modules, `npm ci`) into <out>/assets/fonts/; a missing file stops the build.
+
 The build fails (exit 1) on an unknown placeholder, on a placeholder left in the output, on a price that is not a
 whole positive number and on a list term that is empty or names an unknown plan or product, so a typo never reaches
 the live site.
 
 Stdlib only, Python 3.9+. Usage:
-  python3 tools/build.py [--out dist] [--site site] [--pricing content/pricing.json]
+  python3 tools/build.py [--out dist] [--site site] [--pricing content/pricing.json] [--fonts node_modules]
 """
 
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import re
 import shutil
@@ -55,6 +63,22 @@ PRODUCT_PLAN_NAMES = {"content": "Content Studio", "crm": "CRM", "tripplanner": 
 LIST_PRICE_PLANS = ("content.starter", "content.growth", "content.business", "crm.core", "crm.pro",
                     "tripplanner.hosted", "tripplanner.pro")
 LIST_TERMS = ("founding_eligible_plans", "combo_products")
+
+# Self-hosted fonts (CSP font-src 'self'): (package under node_modules, file) copied to <out>/assets/fonts/<file>.
+# site/assets/css/fonts.css names the same files; tools/check_site.py fails on a url() with no file behind it.
+FONT_DIR = Path("assets/fonts")
+FONT_FILES = (
+    ("@fontsource/fahkwang", "fahkwang-latin-500-normal.woff2"),
+    ("@fontsource/fahkwang", "fahkwang-latin-600-normal.woff2"),
+    ("@fontsource/fahkwang", "fahkwang-latin-700-normal.woff2"),
+    ("@fontsource/poppins", "poppins-latin-400-normal.woff2"),
+    ("@fontsource/poppins", "poppins-latin-400-italic.woff2"),
+    ("@fontsource/poppins", "poppins-latin-500-normal.woff2"),
+    ("@fontsource/poppins", "poppins-latin-600-normal.woff2"),
+    ("@fontsource/poppins", "poppins-latin-700-normal.woff2"),
+    ("@fontsource/ibm-plex-mono", "ibm-plex-mono-latin-400-normal.woff2"),
+    ("@fontsource/ibm-plex-mono", "ibm-plex-mono-latin-500-normal.woff2"),
+)
 
 
 class BuildError(Exception):
@@ -138,13 +162,41 @@ def context(pricing: dict) -> dict:
     contact["demo_mailto"] = f"mailto:{contact['email']}?subject={quote(contact['demo_subject'])}"
     ctx["contact"] = contact
     terms = pricing["terms"]
-    ctx["derived"] = {
+    derived = {
         "crm_core_min": pricing["crm"]["core_per_seat"] * pricing["crm"]["seats_min"],
         "founding_plans": founding_plans(terms["founding_eligible_plans"]),
         "founding_not_on": founding_not_on(terms["founding_eligible_plans"]),
         "combo_products": combo_products(terms["combo_products"]),
     }
+    derived["pricing_json"] = pricing_json(pricing, derived)
+    ctx["derived"] = derived
     return ctx
+
+
+def pricing_json(pricing: dict, derived: dict) -> str:
+    """The price file for the page script, HTML-escaped for a double-quoted data attribute.
+
+    Braces are written as character references too, so the output never holds "{{" or "}}" (the placeholder check
+    reads the rendered page); the browser decodes them in getAttribute().
+    """
+    data = {k: pricing[k] for k in ("currency", "content", "crm", "tripplanner", "terms")}
+    data["text"] = {k: derived[k] for k in ("founding_plans", "founding_not_on", "combo_products")}
+    text = html.escape(json.dumps(data, separators=(",", ":"), sort_keys=True), quote=True)
+    return text.replace("{", "&#123;").replace("}", "&#125;")
+
+
+def copy_fonts(fonts_root: Path, out: Path) -> list[Path]:
+    """Copy FONT_FILES from the @fontsource packages into <out>/assets/fonts/."""
+    written: list[Path] = []
+    for package, name in FONT_FILES:
+        src = fonts_root / package / "files" / name
+        if not src.is_file():
+            raise BuildError(f"font {package}/files/{name} is missing under {fonts_root} (run `npm ci` first)")
+        dst = out / FONT_DIR / name
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dst)
+        written.append(dst)
+    return written
 
 
 def lookup(ctx: dict, dotted: str):
@@ -176,7 +228,8 @@ def render(text: str, ctx: dict, name: str = "<template>") -> str:
     return out
 
 
-def build(site: Path, pricing_path: Path, out: Path) -> list[Path]:
+def build(site: Path, pricing_path: Path, out: Path, fonts_root: Path | None = None) -> list[Path]:
+    """Build <out> from <site>. fonts_root None skips the fonts (unit tests); the CLI always passes node_modules."""
     ctx = context(load_pricing(pricing_path))
     if out.exists():
         shutil.rmtree(out)
@@ -190,6 +243,8 @@ def build(site: Path, pricing_path: Path, out: Path) -> list[Path]:
         else:
             shutil.copyfile(src, dst)
         written.append(dst)
+    if fonts_root is not None:
+        written += copy_fonts(fonts_root, out)
     return written
 
 
@@ -198,9 +253,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--site", default=str(ROOT / "site"))
     ap.add_argument("--pricing", default=str(ROOT / "content" / "pricing.json"))
     ap.add_argument("--out", default=str(ROOT / "dist"))
+    ap.add_argument("--fonts", default=str(ROOT / "node_modules"), help="node_modules folder with the @fontsource packages")
     args = ap.parse_args(argv)
     try:
-        written = build(Path(args.site), Path(args.pricing), Path(args.out))
+        written = build(Path(args.site), Path(args.pricing), Path(args.out), Path(args.fonts))
     except (BuildError, json.JSONDecodeError, OSError) as exc:
         print(f"build: {exc}", file=sys.stderr)
         return 1

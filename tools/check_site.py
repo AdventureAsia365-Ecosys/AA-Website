@@ -12,9 +12,20 @@ HTML pages (every *.html of the output):
   claims        none of the claims the commercial advisory forbids before they are true and approved: certification,
                 compliance, SLA or uptime figures, penetration tests, testimonials, customer counts, unshipped features
   ids           no Linear issue id and no 12-digit AWS account id in the page
+  logo          the header shows the real Adventure Asia logo file (LOGO, the same PNG as the CIS, Booking and
+                Partner apps) next to the word "Partner", never a drawn placeholder mark
+  missing       every site path the page loads or links (src, href) is a file of the output ("/" is index.html)
 Stylesheets (every *.css of the output except the kit copy):
   css-imports   no @import and no url() to another origin
   kit-tokens    no --aa-* definition outside the kit copy (root ADR 0016: the kit is the only place they are defined)
+  missing       every url() to a site path is a file of the output (the self-hosted fonts are copied by the build)
+Scripts (every *.js of the output):
+  storage       no localStorage, sessionStorage, indexedDB or document.cookie: the footer says the site keeps nothing
+                about the visitor ("no cookies, no trackers"), so a theme or any other choice is never remembered
+  network       no fetch, XMLHttpRequest, WebSocket, EventSource or sendBeacon, and no http(s):// origin
+                (connect-src 'none'; no third-party origin; the SVG / XLink namespace names are identifiers, allowed)
+  csp           no eval / new Function / string timers, and no style="" written from a script (style-src 'self'
+                refuses it; set styles through classes or el.style)
 Repo:
   kit-lock      site/assets/kit/tokens.css matches the SHA-256 in kit.lock.json
 
@@ -53,6 +64,19 @@ FORBIDDEN_CLAIMS = [
     (re.compile(r"\bself[- ]?(serve|service|upgrade)\b|\bsign up now\b|\bfree trial\b", re.I),
      "self sign-up is not offered"),
 ]
+LOGO = "/assets/img/adventure-asia-logo.png"
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+JS_RULES = [
+    (re.compile(r"\b(localStorage|sessionStorage|indexedDB)\b"), "storage", "browser storage"),
+    (re.compile(r"\bdocument\s*\.\s*cookie\b"), "storage", "a cookie"),
+    (re.compile(r"\b(fetch|XMLHttpRequest|WebSocket|EventSource)\s*\(|\bnew\s+(XMLHttpRequest|WebSocket|EventSource)\b"
+                r"|\bsendBeacon\b|\bimport\s*\(\s*['\"]https?:"), "network", "a network call"),
+    # XML namespace names (document.createElementNS) are identifiers, never loaded.
+    (re.compile(r"https?://(?!www\.w3\.org/(2000/svg|1999/xlink)\b)", re.I), "network", "another origin"),
+    (re.compile(r"\beval\s*\(|\bnew\s+Function\b|\bset(Timeout|Interval)\s*\(\s*['\"`]"), "csp", "eval-like code"),
+    (re.compile(r"""style\s*=\s*\\?['"]|setAttribute\(\s*['"]style['"]|\.style\s*\.\s*cssText\b|insertAdjacentHTML\([^)]*style="""),
+     "csp", "an inline style attribute"),
+]
 ISSUE_ID = re.compile(r"\bAA-\d+\b")
 ACCOUNT_ID = re.compile(r"(?<!\d)\d{12}(?!\d)")
 LINK_ATTRS = {"href", "src", "action", "srcset", "poster", "data"}
@@ -71,6 +95,10 @@ class Page(HTMLParser):
         self.handlers: list[str] = []
         self._in_script_without_src = False
         self._skip_text = 0
+        self.logo_imgs: list[dict[str, str]] = []
+        self.brand_suffix = False
+        self._in_brand_suffix = False
+        self._brand_suffix_text: list[str] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         a = {k.lower(): (v or "") for k, v in attrs}
@@ -93,13 +121,23 @@ class Page(HTMLParser):
                 self.handlers.append(f"{tag}[{key}]")
         for key in LINK_ATTRS & a.keys():
             self.links.append(a[key])
+        if tag == "img" and a.get("src") == LOGO:
+            self.logo_imgs.append(a)
+        if "brand-suffix" in a.get("class", "").split():
+            self._in_brand_suffix = True
 
     def handle_endtag(self, tag: str) -> None:
+        if self._in_brand_suffix and tag == "span":
+            self._in_brand_suffix = False
+            self.brand_suffix = self.brand_suffix or "".join(self._brand_suffix_text).strip() == "Partner"
+            self._brand_suffix_text = []
         if tag in ("script", "style") and self._skip_text:
             self._skip_text -= 1
             self._in_script_without_src = False
 
     def handle_data(self, data: str) -> None:
+        if self._in_brand_suffix:
+            self._brand_suffix_text.append(data)
         if not self._skip_text:
             self.text.append(data)
 
@@ -115,7 +153,27 @@ def _link_ok(link: str, email: str) -> bool:
     return True
 
 
-def check_html(path: Path, text: str, email: str) -> list[str]:
+def site_path(link: str) -> str | None:
+    """The output file a site link names ("/" -> index.html), or None for a fragment, mailto: or another origin."""
+    link = link.strip().split("#", 1)[0].split("?", 1)[0]
+    if not link.startswith("/") or link.startswith("//"):
+        return None
+    rel = link.lstrip("/")
+    return "index.html" if rel == "" else rel
+
+
+def missing_files(name: str, links: list[str], dist: Path | None) -> list[str]:
+    if dist is None:
+        return []
+    out: list[str] = []
+    for link in sorted(set(links)):
+        rel = site_path(link)
+        if rel is not None and not (dist / rel).is_file():
+            out.append(f"{name}: missing: {link!r} has no file in the output")
+    return out
+
+
+def check_html(path: Path, text: str, email: str, dist: Path | None = None) -> list[str]:
     page = Page()
     page.feed(text)
     page.close()
@@ -146,10 +204,38 @@ def check_html(path: Path, text: str, email: str) -> list[str]:
         out.append(f"{name}: ids: issue id {m.group(0)} in the page")
     if ACCOUNT_ID.search(text):
         out.append(f"{name}: ids: a 12-digit number (AWS account id?) in the page")
+    if not page.logo_imgs:
+        out.append(f"{name}: logo: no <img src=\"{LOGO}\"> (the real Adventure Asia logo, as in the other apps)")
+    for img in page.logo_imgs:
+        if img.get("alt", "").strip() != "Adventure Asia":
+            out.append(f"{name}: logo: the logo needs alt=\"Adventure Asia\"")
+    if page.logo_imgs and not page.brand_suffix:
+        out.append(f"{name}: logo: no <span class=\"brand-suffix\">Partner</span> next to the logo")
+    out += missing_files(name, page.links, dist)
     return out
 
 
-def check_css(path: Path, text: str) -> list[str]:
+def check_js(path: Path, text: str) -> list[str]:
+    """Rules for a page script; comments are ignored (the rules may be named in them)."""
+    code = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    code = re.sub(r"(?m)(^|[^:\\'\"])//[^\n]*", r"\1", code)
+    out: list[str] = []
+    for pattern, rule, label in JS_RULES:
+        for m in pattern.finditer(code):
+            out.append(f"{path}: {rule}: {label}: {m.group(0)!r}")
+    return out
+
+
+def check_logo_file(dist: Path) -> list[str]:
+    f = dist / LOGO.lstrip("/")
+    if not f.is_file():
+        return [f"{LOGO}: logo: the logo file is missing from the output"]
+    if not f.read_bytes().startswith(PNG_MAGIC):
+        return [f"{LOGO}: logo: not a PNG file"]
+    return []
+
+
+def check_css(path: Path, text: str, dist: Path | None = None) -> list[str]:
     out: list[str] = []
     code = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
     if re.search(r"@import\b", code):
@@ -159,6 +245,7 @@ def check_css(path: Path, text: str) -> list[str]:
             out.append(f"{path}: css-imports: url({m.group(1)}) loads from another origin")
     for m in re.finditer(r"(--aa-[\w-]+)\s*:", code):
         out.append(f"{path}: kit-tokens: {m.group(1)} defined outside the kit copy (use a --web-* variable)")
+    out += missing_files(str(path), [m.group(1) for m in re.finditer(r"url\(\s*['\"]?([^)'\"]+)", code)], dist)
     return out
 
 
@@ -193,12 +280,16 @@ def check(dist: Path, repo: Path, pricing: Path) -> list[str]:
     if not pages:
         findings.append(f"{dist}: no HTML page (run tools/build.py first)")
     for page in pages:
-        findings += check_html(page.relative_to(dist), page.read_text(encoding="utf-8"), email)
+        findings += check_html(page.relative_to(dist), page.read_text(encoding="utf-8"), email, dist)
     for css in sorted(dist.rglob("*.css")):
         rel = css.relative_to(dist)
         if rel == KIT_COPY:
             continue
-        findings += check_css(rel, css.read_text(encoding="utf-8"))
+        findings += check_css(rel, css.read_text(encoding="utf-8"), dist)
+    for js in sorted(dist.rglob("*.js")):
+        findings += check_js(js.relative_to(dist), js.read_text(encoding="utf-8"))
+    if pages:
+        findings += check_logo_file(dist)
     built_kit = dist / KIT_COPY
     src_kit = repo / "site" / KIT_COPY
     if built_kit.is_file() and src_kit.is_file() and built_kit.read_bytes() != src_kit.read_bytes():
