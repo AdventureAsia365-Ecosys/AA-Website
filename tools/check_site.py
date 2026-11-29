@@ -1,0 +1,228 @@
+#!/usr/bin/env python3
+"""Site rules that a generic HTML validator does not know. Runs on the built output (dist/) and on the repo.
+
+HTML pages (every *.html of the output):
+  lang          <html lang="en"> (the site is English only)
+  noindex       <meta name="robots" content="noindex, nofollow"> until the legal pages exist
+  csp           no inline <script> or <style>, no style="" attribute, no on*="" handler: the Content-Security-Policy
+                allows scripts and styles from the site itself only
+  links         every src / href is a site path, a #fragment or a mailto: to the contact address; no third-party
+                origin (no font, analytics or script host), no plain http
+  currency      USD only: no other currency name or sign, and prices written "<n> USD", never "$<n>"
+  claims        none of the claims the commercial advisory forbids before they are true and approved: certification,
+                compliance, SLA or uptime figures, penetration tests, testimonials, customer counts, unshipped features
+  ids           no Linear issue id and no 12-digit AWS account id in the page
+Stylesheets (every *.css of the output except the kit copy):
+  css-imports   no @import and no url() to another origin
+  kit-tokens    no --aa-* definition outside the kit copy (root ADR 0016: the kit is the only place they are defined)
+Repo:
+  kit-lock      site/assets/kit/tokens.css matches the SHA-256 in kit.lock.json
+
+Exit 0 clean, 1 at least one finding (one line each), 2 usage error. Stdlib only.
+Usage: python3 tools/check_site.py [dist] [--repo .] [--pricing content/pricing.json]
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import sys
+from html.parser import HTMLParser
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+KIT_COPY = Path("assets/kit/tokens.css")
+
+OTHER_CURRENCY = re.compile(r"\b(VND|EUR|GBP|SGD|AUD|THB|JPY|dong)\b|[₫€£¥฿]", re.IGNORECASE)
+DOLLAR_PRICE = re.compile(r"(?:US)?\$\s?\d")
+FORBIDDEN_CLAIMS = [
+    (re.compile(r"\bcertif(ied|ication|icate)\b", re.I), "certification claim"),
+    (re.compile(r"\b(ISO|IEC)\s*/?\s*(IEC\s*)?\d{4,5}\b", re.I), "ISO standard claim"),
+    (re.compile(r"\bSOC\s?[123]\b", re.I), "SOC report claim"),
+    (re.compile(r"\b(GDPR|PDPL|HIPAA|PCI)\b", re.I), "regulation compliance claim"),
+    (re.compile(r"\bcompliant\b|\bcompliance\b", re.I), "compliance claim"),
+    (re.compile(r"\bSLA\b|\buptime\b|\b99[.,]\d", re.I), "service level claim"),
+    (re.compile(r"\bpen(etration)?[- ]?test", re.I), "penetration test claim"),
+    (re.compile(r"\btestimonial|\btrusted by\b|\bour (customers|clients) (say|love)\b", re.I), "social proof claim"),
+    (re.compile(r"\b(over|more than)\s+\d[\d,]*\s+(agencies|tours|customers|clients)\b|\b\d[\d,]*\+\s", re.I),
+     "count claim"),
+    (re.compile(r"\bbook with (AA|Adventure Asia)\b", re.I), "unshipped feature (Book with AA)"),
+    (re.compile(r"\bembed(dable)?\b|\bopen API\b|\bpublic API\b", re.I), "off-roadmap feature (embed / API)"),
+    (re.compile(r"\bself[- ]?(serve|service|upgrade)\b|\bsign up now\b|\bfree trial\b", re.I),
+     "self sign-up is not offered"),
+]
+ISSUE_ID = re.compile(r"\bAA-\d+\b")
+ACCOUNT_ID = re.compile(r"(?<!\d)\d{12}(?!\d)")
+LINK_ATTRS = {"href", "src", "action", "srcset", "poster", "data"}
+
+
+class Page(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.text: list[str] = []
+        self.links: list[str] = []
+        self.html_lang: str | None = None
+        self.robots: list[str] = []
+        self.inline_script = 0
+        self.inline_style_tags = 0
+        self.style_attrs = 0
+        self.handlers: list[str] = []
+        self._in_script_without_src = False
+        self._skip_text = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        a = {k.lower(): (v or "") for k, v in attrs}
+        if tag == "html":
+            self.html_lang = a.get("lang")
+        if tag == "meta" and a.get("name", "").lower() == "robots":
+            self.robots.append(a.get("content", ""))
+        if tag == "script":
+            self._skip_text += 1
+            if not a.get("src"):
+                self._in_script_without_src = True
+                self.inline_script += 1
+        if tag == "style":
+            self._skip_text += 1
+            self.inline_style_tags += 1
+        if "style" in a:
+            self.style_attrs += 1
+        for key in a:
+            if key.startswith("on"):
+                self.handlers.append(f"{tag}[{key}]")
+        for key in LINK_ATTRS & a.keys():
+            self.links.append(a[key])
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in ("script", "style") and self._skip_text:
+            self._skip_text -= 1
+            self._in_script_without_src = False
+
+    def handle_data(self, data: str) -> None:
+        if not self._skip_text:
+            self.text.append(data)
+
+
+def _link_ok(link: str, email: str) -> bool:
+    link = link.strip()
+    if link.startswith("mailto:"):
+        return link[len("mailto:"):].split("?", 1)[0] == email
+    if link.startswith("#"):
+        return True
+    if re.match(r"^[a-z][a-z0-9+.-]*:", link, re.I) or link.startswith("//"):
+        return False  # any scheme or protocol-relative URL: another origin
+    return True
+
+
+def check_html(path: Path, text: str, email: str) -> list[str]:
+    page = Page()
+    page.feed(text)
+    page.close()
+    out: list[str] = []
+    name = str(path)
+    if page.html_lang != "en":
+        out.append(f"{name}: lang: <html lang> is {page.html_lang!r}, expected 'en'")
+    if not any(re.fullmatch(r"\s*noindex\s*,\s*nofollow\s*", r, re.I) for r in page.robots):
+        out.append(f"{name}: noindex: missing <meta name=\"robots\" content=\"noindex, nofollow\">")
+    if page.inline_script:
+        out.append(f"{name}: csp: {page.inline_script} inline <script> (use a file under assets/js/)")
+    if page.inline_style_tags or page.style_attrs:
+        out.append(f"{name}: csp: inline style ({page.inline_style_tags} <style>, {page.style_attrs} style=\"\")")
+    for handler in page.handlers:
+        out.append(f"{name}: csp: inline event handler {handler}")
+    for link in page.links:
+        if not _link_ok(link, email):
+            out.append(f"{name}: links: {link!r} leaves the site (only site paths and mailto:{email})")
+    visible = " ".join(" ".join(page.text).split())
+    for m in OTHER_CURRENCY.finditer(visible):
+        out.append(f"{name}: currency: {m.group(0)!r} (the site shows USD only)")
+    for m in DOLLAR_PRICE.finditer(visible):
+        out.append(f"{name}: currency: {m.group(0)!r} (write prices as '<n> USD')")
+    for pattern, label in FORBIDDEN_CLAIMS:
+        for m in pattern.finditer(visible):
+            out.append(f"{name}: claims: {label}: {m.group(0)!r}")
+    for m in ISSUE_ID.finditer(text):
+        out.append(f"{name}: ids: issue id {m.group(0)} in the page")
+    if ACCOUNT_ID.search(text):
+        out.append(f"{name}: ids: a 12-digit number (AWS account id?) in the page")
+    return out
+
+
+def check_css(path: Path, text: str) -> list[str]:
+    out: list[str] = []
+    code = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    if re.search(r"@import\b", code):
+        out.append(f"{path}: css-imports: @import (link the stylesheet from the page instead)")
+    for m in re.finditer(r"url\(\s*['\"]?([^)'\"]+)", code):
+        if re.match(r"^([a-z][a-z0-9+.-]*:|//)", m.group(1), re.I) and not m.group(1).startswith("data:"):
+            out.append(f"{path}: css-imports: url({m.group(1)}) loads from another origin")
+    for m in re.finditer(r"(--aa-[\w-]+)\s*:", code):
+        out.append(f"{path}: kit-tokens: {m.group(1)} defined outside the kit copy (use a --web-* variable)")
+    return out
+
+
+def check_kit_lock(repo: Path) -> list[str]:
+    lock_path = repo / "kit.lock.json"
+    try:
+        lock = json.loads(lock_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return [f"{lock_path}: kit-lock: unreadable ({exc})"]
+    out: list[str] = []
+    rel = str(lock.get("dest", ""))
+    want = str(lock.get("file_sha256", ""))
+    if not rel or not re.fullmatch(r"[0-9a-f]{64}", want):
+        out.append(f"{lock_path}: kit-lock: dest and file_sha256 (64 hex) are required")
+        return out
+    if not re.fullmatch(r"[0-9a-f]{40}", str(lock.get("ref", ""))):
+        out.append(f"{lock_path}: kit-lock: ref must be a full AA-CIS-App commit SHA")
+    f = repo / rel
+    if not f.is_file():
+        out.append(f"{lock_path}: kit-lock: {rel} is missing")
+        return out
+    got = hashlib.sha256(f.read_bytes()).hexdigest()
+    if got != want:
+        out.append(f"{rel}: kit-lock: SHA-256 {got} differs from kit.lock.json (edit the kit in AA-CIS-App, then copy)")
+    return out
+
+
+def check(dist: Path, repo: Path, pricing: Path) -> list[str]:
+    email = json.loads(pricing.read_text(encoding="utf-8"))["contact"]["email"]
+    findings: list[str] = []
+    pages = sorted(dist.rglob("*.html"))
+    if not pages:
+        findings.append(f"{dist}: no HTML page (run tools/build.py first)")
+    for page in pages:
+        findings += check_html(page.relative_to(dist), page.read_text(encoding="utf-8"), email)
+    for css in sorted(dist.rglob("*.css")):
+        rel = css.relative_to(dist)
+        if rel == KIT_COPY:
+            continue
+        findings += check_css(rel, css.read_text(encoding="utf-8"))
+    built_kit = dist / KIT_COPY
+    src_kit = repo / "site" / KIT_COPY
+    if built_kit.is_file() and src_kit.is_file() and built_kit.read_bytes() != src_kit.read_bytes():
+        findings.append(f"{KIT_COPY}: kit-lock: the built copy differs from site/{KIT_COPY}")
+    findings += check_kit_lock(repo)
+    return findings
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("dist", nargs="?", default=str(ROOT / "dist"))
+    ap.add_argument("--repo", default=str(ROOT))
+    ap.add_argument("--pricing", default=str(ROOT / "content" / "pricing.json"))
+    args = ap.parse_args(argv)
+    dist = Path(args.dist)
+    if not dist.is_dir():
+        print(f"check_site: {dist} is not a folder (run tools/build.py first)", file=sys.stderr)
+        return 2
+    findings = check(dist, Path(args.repo), Path(args.pricing))
+    for line in findings:
+        print(line)
+    print(f"check_site: {len(findings)} finding(s)")
+    return 1 if findings else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

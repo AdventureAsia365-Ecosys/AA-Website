@@ -1,0 +1,9 @@
+{
+  "_about": "Provenance of the UI kit token file this site uses. site/assets/kit/tokens.css is a byte copy of AA-CIS-App frontend/app/_kit/core/tokens.css at the commit below (root ADR 0016: one design system, guarded copies). tools/check_site.py fails when the copy's SHA-256 differs from this lock. To update: copy the file from a newer AA-CIS-App main commit, then set ref and file_sha256 here in the same PR.",
+  "source_repo": "AdventureAsia365-Ecosys/AA-CIS-App",
+  "source_path": "frontend/app/_kit/core/tokens.css",
+  "ref": "380515a8d60b4350328356dd988109ba75005f7e",
+  "profile": "tokens (tokens.css only)",
+  "dest": "site/assets/kit/tokens.css",
+  "file_sha256": "17f8bc6cf10dd0e6586510fc5b4c75476d76e047c9b0d1fc7bc08dc9bcf52899"
+}

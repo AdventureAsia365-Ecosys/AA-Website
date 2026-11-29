@@ -1,0 +1,32 @@
+{
+  "_about": "Launch price list shown on the site. Source: root repo ADR 0019, amendment S282 (tech lead decision): the prices an administrator keeps in the CIS admin (Tenants > Plans & add-ons) and the commercial terms on Platform > Settings. This file is a reviewed snapshot of those values for the one-page site; the planned pricing page reads the public CIS plan endpoint at build time instead. Change a value here only after it changed in the CIS admin. USD only, prices exclude taxes.",
+  "verified_against": "ADR 0019 amendment S282, root repo master 2026-11-29",
+  "currency": "USD",
+  "content": {
+    "starter": 149,
+    "growth": 349,
+    "business": 699,
+    "enterprise_floor": 699
+  },
+  "crm": {
+    "core_per_seat": 19,
+    "pro_per_seat": 29,
+    "seats_min": 3
+  },
+  "tripplanner": {
+    "hosted": 49,
+    "pro": 99
+  },
+  "terms": {
+    "annual_months_paid": 10,
+    "combo_discount_pct": 10,
+    "founding_discount_pct": 30,
+    "founding_months": 12,
+    "founding_places": 10,
+    "price_lock_months": 12
+  },
+  "contact": {
+    "email": "info@adventure.asia",
+    "demo_subject": "Demo request: Adventure Asia Partner"
+  }
+}

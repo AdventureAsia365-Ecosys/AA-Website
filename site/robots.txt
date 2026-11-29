@@ -1,0 +1,4 @@
+# Crawling is allowed so that crawlers can read the noindex rule (the X-Robots-Tag header and the robots meta tag).
+# A Disallow here would hide that rule and let a linked page be indexed without its content.
+User-agent: *
+Allow: /

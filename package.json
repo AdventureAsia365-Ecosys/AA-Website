@@ -1,0 +1,17 @@
+{
+  "name": "aa-website",
+  "private": true,
+  "description": "Adventure Asia Partner commercial site: static HTML, built by tools/build.py, validated by html-validate.",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "python3 -B tools/build.py",
+    "lint:html": "html-validate \"dist/**/*.html\"",
+    "check": "python3 -B tools/build.py && python3 -B tools/check_site.py && html-validate \"dist/**/*.html\""
+  },
+  "devDependencies": {
+    "html-validate": "11.21.0"
+  }
+}

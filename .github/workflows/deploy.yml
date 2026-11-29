@@ -1,0 +1,122 @@
+name: Deploy
+# Publishes the site on every push to main (and on demand): build, the same site rules as CI, then
+#   aws s3 sync dist/ -> the private site bucket (AA-CIS-Infra accounts/aa365/website_edge.tf), --delete
+#   aws cloudfront create-invalidation "/*" on the site distribution, and wait for it
+#   a live check of the distribution host: HTTP 200 on / with the noindex, CSP, HSTS and nosniff headers, 404 on a
+#   missing page.
+#
+# AWS access: GitHub OIDC, role aa-website-dev-deploy (website_edge.tf). It trusts only this repo's immutable OIDC
+# subject with the `dev` environment, on refs/heads/main. It may list the bucket, put and delete its objects, and create
+# / read invalidations and read the one distribution; nothing else (no IAM, no other bucket).
+# The three values come from the `dev` environment's SECRETS (not variables: this repo is public and a variable is
+# printed in the run log; the bucket name carries the account id). Set them from the Terraform output `website_edge`:
+#   WEBSITE_DEPLOY_ROLE_ARN    role ARN
+#   WEBSITE_BUCKET             bucket name
+#   WEBSITE_DISTRIBUTION_ID    CloudFront distribution id
+# Cache-Control: HTML 5 minutes (the invalidation clears the edge at once anyway), everything else 1 hour; the files
+# are not fingerprinted, so no long cache. The edge's own cache policy follows these headers.
+# Cost: a few hundred S3 requests and one invalidation path per deploy (the first 1,000 paths a month are free).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+# One deploy at a time; a newer push waits instead of cancelling a sync half way.
+concurrency:
+  group: deploy-website
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to S3 + CloudFront
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: dev
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Build and site rules
+        run: |
+          python -B tools/build.py --out dist
+          python -B tools/check_site.py dist
+
+      - name: Check the deploy secrets are set
+        env:
+          ROLE: ${{ secrets.WEBSITE_DEPLOY_ROLE_ARN }}
+          BUCKET: ${{ secrets.WEBSITE_BUCKET }}
+          DIST: ${{ secrets.WEBSITE_DISTRIBUTION_ID }}
+        run: |
+          missing=""
+          [ -n "$ROLE" ] || missing="$missing WEBSITE_DEPLOY_ROLE_ARN"
+          [ -n "$BUCKET" ] || missing="$missing WEBSITE_BUCKET"
+          [ -n "$DIST" ] || missing="$missing WEBSITE_DISTRIBUTION_ID"
+          if [ -n "$missing" ]; then
+            echo "::error title=Deploy secrets::missing in the dev environment:$missing (Terraform output website_edge)"
+            exit 1
+          fi
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ secrets.WEBSITE_DEPLOY_ROLE_ARN }}
+          role-session-name: aa-website-deploy-${{ github.run_id }}
+          aws-region: us-west-1
+
+      - name: Sync to the site bucket
+        env:
+          BUCKET: ${{ secrets.WEBSITE_BUCKET }}
+        run: |
+          set -euo pipefail
+          aws s3 sync dist/ "s3://${BUCKET}/" --delete --only-show-errors \
+            --exclude "*.html" --cache-control "public, max-age=3600"
+          aws s3 sync dist/ "s3://${BUCKET}/" --delete --only-show-errors \
+            --exclude "*" --include "*.html" --cache-control "public, max-age=300" \
+            --content-type "text/html; charset=utf-8"
+
+      - name: Invalidate the CloudFront cache
+        env:
+          DIST: ${{ secrets.WEBSITE_DISTRIBUTION_ID }}
+        run: |
+          set -euo pipefail
+          id=$(aws cloudfront create-invalidation --distribution-id "$DIST" --paths "/*" --query Invalidation.Id --output text)
+          aws cloudfront wait invalidation-completed --distribution-id "$DIST" --id "$id"
+          echo "Invalidation $id completed."
+
+      - name: Live check
+        env:
+          DIST: ${{ secrets.WEBSITE_DISTRIBUTION_ID }}
+        run: |
+          set -euo pipefail
+          host=$(aws cloudfront get-distribution --id "$DIST" --query 'Distribution.DomainName' --output text)
+          alias=$(aws cloudfront get-distribution --id "$DIST" --query 'Distribution.DistributionConfig.Aliases.Items[0]' --output text)
+          [ "$alias" != "None" ] && host="$alias"
+          url="https://${host}/"
+          headers=$(curl -sS -D - -o /dev/null --max-time 20 "$url")
+          code=$(printf '%s\n' "$headers" | awk 'NR==1{print $2}')
+          fail=0
+          [ "$code" = "200" ] || { echo "::error::GET / answered $code"; fail=1; }
+          for h in "x-robots-tag: noindex" "content-security-policy: default-src 'none'" "strict-transport-security: max-age=" "x-content-type-options: nosniff"; do
+            printf '%s\n' "$headers" | tr -d '\r' | grep -qi "^${h}" || { echo "::error::missing header: ${h}"; fail=1; }
+          done
+          miss=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "${url}no-such-page-$(date +%s)")
+          [ "$miss" = "404" ] || { echo "::error::a missing page answered $miss, expected 404"; fail=1; }
+          curl -sS --max-time 20 "$url" | grep -q "Adventure Asia Partner" || { echo "::error::the page text is not the site"; fail=1; }
+          {
+            echo "### Live check"
+            echo "- GET / : $code"
+            echo "- missing page : $miss"
+            echo "- headers checked: x-robots-tag noindex, CSP, HSTS, nosniff"
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$fail"
