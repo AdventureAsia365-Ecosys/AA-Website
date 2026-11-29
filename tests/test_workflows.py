@@ -1,0 +1,65 @@
+"""Workflow rules for a public repo (stdlib unittest; run: python3 -B -m unittest discover -s tests).
+
+Every aws-actions/configure-aws-credentials step must set mask-aws-account-id: true. The run logs of this repo are
+public; GitHub masks a secret only as the whole string, so the assumed-role ARN in an AccessDenied message would print
+the account id although the role ARN secret is masked.
+"""
+
+from __future__ import annotations
+
+import re
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+WORKFLOWS = ROOT / ".github" / "workflows"
+STEP_START = re.compile(r"^(\s*)- ")
+
+
+def credential_steps(text: str) -> list[str]:
+    """The text of every step that uses configure-aws-credentials (from its '- ' line to the next step or less indent)."""
+    lines = text.splitlines()
+    steps: list[str] = []
+    for i, line in enumerate(lines):
+        m = STEP_START.match(line)
+        if not m:
+            continue
+        indent = len(m.group(1))
+        body = [line]
+        for nxt in lines[i + 1:]:
+            if nxt.strip() and (len(nxt) - len(nxt.lstrip())) <= indent:
+                break
+            body.append(nxt)
+        step = "\n".join(body)
+        if re.search(r"uses:\s*aws-actions/configure-aws-credentials@", step):
+            steps.append(step)
+    return steps
+
+
+class WorkflowTest(unittest.TestCase):
+    def test_aws_credentials_steps_mask_the_account_id(self) -> None:
+        found = 0
+        for path in sorted(WORKFLOWS.glob("*.y*ml")):
+            for step in credential_steps(path.read_text(encoding="utf-8")):
+                found += 1
+                with self.subTest(workflow=path.name):
+                    self.assertRegex(step, r"(?m)^\s*mask-aws-account-id:\s*['\"]?true['\"]?\s*$")
+        self.assertGreaterEqual(found, 1, "the deploy workflow assumes an AWS role")
+
+    def test_rule_catches_a_step_without_the_flag(self) -> None:
+        text = (
+            "    steps:\n"
+            "      - name: creds\n"
+            "        uses: aws-actions/configure-aws-credentials@abc # v6\n"
+            "        with:\n"
+            "          aws-region: us-west-1\n"
+            "      - name: next\n"
+            "        run: mask-aws-account-id: true\n"
+        )
+        steps = credential_steps(text)
+        self.assertEqual(len(steps), 1)
+        self.assertNotRegex(steps[0], r"(?m)^\s*mask-aws-account-id:\s*true\s*$")
+
+
+if __name__ == "__main__":
+    unittest.main()

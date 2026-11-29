@@ -15,7 +15,7 @@ Decisions this repo follows (tech lead, 27/11/2026, commercial advisory S295):
 | Language | English only: `lang="en"`, no Vietnamese version, no language switch, no i18n layer. |
 | Currency | USD only, written `<n> USD`; no other currency, no conversion. |
 | Prices | Public (the launch price list of root ADR 0019, amendment S282); Enterprise "contact us". |
-| Founding offer | Free pilot until go-live, then 30 % off for 12 months (10 agencies, not on Starter), price locked 12 months, no onboarding fee. |
+| Founding offer | Free pilot until go-live, on demo (synthetic) data only until the lawyer approves the contract set and the pilot letter and DPA are signed; then 30 % off for 12 months (10 agencies, not on Starter), price locked 12 months; no onboarding fee during the founding phase. The plans the offer covers and the combo products are CIS list settings copied into `content/pricing.json`, never page copy. |
 | Demo requests | The demo button is an e-mail link (`mailto:`) to the company mailbox until a lawyer approves the site's privacy notice; then the CRM business-inquiry form (slice 2). |
 | Indexing | `noindex` (meta tag and `X-Robots-Tag` header) until the legal pages exist. |
 | Domain | A sub-domain of the company domain once its DNS is available; until then the CloudFront default host. Never the Dev domain. |
@@ -28,7 +28,8 @@ Decisions this repo follows (tech lead, 27/11/2026, commercial advisory S295):
 - **No data collected.** The page takes no input. Slice 2 embeds the CRM's hosted form (an iframe from the CRM
   client host); the site never stores or forwards personal data itself.
 - **Prices are data owned by the CIS admin.** `content/pricing.json` is a reviewed snapshot; the CIS admin is the
-  source. Slice 3 replaces the snapshot with a build-time read of a public, read-only CIS plan endpoint.
+  source. That includes the two list settings (founding-offer plans, combo products): the page text is written from
+  them by `tools/build.py`. Slice 3 replaces the snapshot with a build-time read of a public, read-only CIS plan endpoint.
 - **Design system.** The UI kit token file of AA-CIS-App, copied byte for byte (root ADR 0016) and pinned in
   `kit.lock.json`. The site defines no `--aa-*` value; its own variables are `--web-*`. Text and background pairs are
   the ones the kit's contrast test checks in both themes.

@@ -92,7 +92,8 @@
             </li>
             <li class="step">
               <h3>Start a pilot</h3>
-              <p>We set up your brand, your catalogue and your team. The pilot is free until you go live.</p>
+              <p>We set up your brand, your catalogue and your team. The pilot is free until you go live, and it runs on demo data
+                until our contracts are final and you have signed the pilot letter and the data processing agreement.</p>
             </li>
             <li class="step">
               <h3>Go live</h3>
@@ -134,8 +135,7 @@
           </ul>
           <ul class="terms">
             <li>Pay yearly: 12 months for the price of {{terms.annual_months_paid}}.</li>
-            <li>Take Content Studio, the CRM and the TripPlanner together: {{terms.combo_discount_pct}}% off.</li>
-            <li>No onboarding fee.</li>
+            <li>Take {{derived.combo_products}} together: {{terms.combo_discount_pct}}% off.</li>
           </ul>
         </div>
       </section>
@@ -146,9 +146,11 @@
             <p class="kicker">Founding agencies</p>
             <h2 id="founding-title">Join as one of our first {{terms.founding_places}} agencies</h2>
             <ul class="founding-list">
-              <li>Free pilot until you go live.</li>
-              <li>Then {{terms.founding_discount_pct}}% off for {{terms.founding_months}} months on Growth, Business and every CRM and TripPlanner plan (not on Starter).</li>
+              <li>Free pilot until you go live. It runs on demo data until our contracts are final and you have signed the pilot
+                letter and the data processing agreement.</li>
+              <li>Then {{terms.founding_discount_pct}}% off for {{terms.founding_months}} months on {{derived.founding_plans}}{{derived.founding_not_on}}.</li>
               <li>Your price is locked for {{terms.price_lock_months}} months.</li>
+              <li>No onboarding fee during the founding phase.</li>
               <li>The founding offer and the combo discount do not add up: the larger one applies.</li>
             </ul>
           </div>

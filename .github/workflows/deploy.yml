@@ -73,6 +73,9 @@ jobs:
           role-to-assume: ${{ secrets.WEBSITE_DEPLOY_ROLE_ARN }}
           role-session-name: aa-website-deploy-${{ github.run_id }}
           aws-region: us-west-1
+          # Public repo, public logs: the assumed-role ARN in an AccessDenied message carries the account id, which
+          # the masked role ARN secret does not cover (a different string).
+          mask-aws-account-id: true
 
       - name: Sync to the site bucket
         env:

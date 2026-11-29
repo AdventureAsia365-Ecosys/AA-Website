@@ -7,8 +7,15 @@ reviewed snapshot until the pricing page reads the public CIS plan endpoint at b
 path into that JSON, for example {{content.starter}}, or one of the derived values below ({{derived.*}},
 {{contact.demo_mailto}}).
 
-The build fails (exit 1) on an unknown placeholder, on a placeholder left in the output, and on a price that is not a
-whole positive number, so a typo never reaches the live site.
+Two terms are lists, copies of CIS list settings: terms.founding_eligible_plans (cis.billing.founding_eligible_plans:
+plan keys, a "<product>.*" entry covers every plan of a product) and terms.combo_products (cis.billing.combo_products:
+product keys). The page never names those plans or products itself: {{derived.founding_plans}},
+{{derived.founding_not_on}} and {{derived.combo_products}} are written from the lists, so a change in the CIS admin is a
+change of this file only.
+
+The build fails (exit 1) on an unknown placeholder, on a placeholder left in the output, on a price that is not a
+whole positive number and on a list term that is empty or names an unknown plan or product, so a typo never reaches
+the live site.
 
 Stdlib only, Python 3.9+. Usage:
   python3 tools/build.py [--out dist] [--site site] [--pricing content/pricing.json]
@@ -29,8 +36,47 @@ PLACEHOLDER = re.compile(r"\{\{\s*([a-z0-9_.]+)\s*\}\}")
 HTML_SUFFIX = ".html"
 
 
+# Display names of the CIS products and plans (CIS shared.plan, migration 355; plan_key = "<product>.<tier>").
+PRODUCTS = {"content": "Content Studio", "crm": "the CRM", "tripplanner": "the TripPlanner"}
+PLANS = {
+    "content.starter": "Starter",
+    "content.growth": "Growth",
+    "content.business": "Business",
+    "content.enterprise": "Enterprise",
+    "crm.core": "CRM Core",
+    "crm.pro": "CRM Pro",
+    "tripplanner.hosted": "TripPlanner Hosted",
+    "tripplanner.pro": "TripPlanner Pro",
+}
+# "every <name> plan" for a "<product>.*" entry.
+PRODUCT_PLAN_NAMES = {"content": "Content Studio", "crm": "CRM", "tripplanner": "TripPlanner"}
+# The plans the page shows with a list price: the founding line names those the offer leaves out ("not on Starter").
+# Enterprise is a negotiated contract, so it is not listed as left out.
+LIST_PRICE_PLANS = ("content.starter", "content.growth", "content.business", "crm.core", "crm.pro",
+                    "tripplanner.hosted", "tripplanner.pro")
+LIST_TERMS = ("founding_eligible_plans", "combo_products")
+
+
 class BuildError(Exception):
     """A content or template problem that must stop the build."""
+
+
+def _plan_entry_ok(entry: object) -> bool:
+    if not isinstance(entry, str):
+        return False
+    if entry.endswith(".*"):
+        return entry[:-2] in PRODUCTS
+    return entry in PLANS
+
+
+def _check_list(path: Path, key: str, value: object, ok) -> None:
+    if not isinstance(value, list) or not value:
+        raise BuildError(f"{path}: terms.{key} must be a non-empty list, got {value!r}")
+    if len(set(map(str, value))) != len(value):
+        raise BuildError(f"{path}: terms.{key} lists an entry twice: {value!r}")
+    bad = [v for v in value if not ok(v)]
+    if bad:
+        raise BuildError(f"{path}: terms.{key} has unknown entries: {bad!r}")
 
 
 def load_pricing(path: Path) -> dict:
@@ -42,8 +88,13 @@ def load_pricing(path: Path) -> dict:
         if not isinstance(values, dict) or not values:
             raise BuildError(f"{path}: missing group '{group}'")
         for key, value in values.items():
+            if group == "terms" and key in LIST_TERMS:
+                continue
             if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
                 raise BuildError(f"{path}: {group}.{key} must be a whole positive number, got {value!r}")
+    terms = data["terms"]
+    _check_list(path, "founding_eligible_plans", terms.get("founding_eligible_plans"), _plan_entry_ok)
+    _check_list(path, "combo_products", terms.get("combo_products"), lambda v: isinstance(v, str) and v in PRODUCTS)
     contact = data.get("contact") or {}
     if not re.fullmatch(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", str(contact.get("email", ""))):
         raise BuildError(f"{path}: contact.email is not an e-mail address")
@@ -52,14 +103,46 @@ def load_pricing(path: Path) -> dict:
     return data
 
 
+def _join(names: list[str], word: str = "and") -> str:
+    if len(names) <= 1:
+        return "".join(names)
+    return f"{', '.join(names[:-1])} {word} {names[-1]}"
+
+
+def _covered(plan_key: str, patterns: list[str]) -> bool:
+    """The CIS rule (services/tenant_account/quote.py eligible()): exact key, or every plan of a product."""
+    return any(p == plan_key or (p.endswith(".*") and plan_key.split(".")[0] == p[:-2]) for p in patterns)
+
+
+def founding_plans(patterns: list[str]) -> str:
+    """'Growth, Business, every CRM plan and every TripPlanner plan' from the eligible plan list, in list order."""
+    names = [f"every {PRODUCT_PLAN_NAMES[p[:-2]]} plan" if p.endswith(".*") else PLANS[p] for p in patterns]
+    return _join(names)
+
+
+def founding_not_on(patterns: list[str]) -> str:
+    """' (not on Starter)': the list-priced plans the founding offer leaves out, or '' when it covers them all."""
+    left_out = [PLANS[k] for k in LIST_PRICE_PLANS if not _covered(k, patterns)]
+    return f" (not on {_join(left_out, 'or')})" if left_out else ""
+
+
+def combo_products(products: list[str]) -> str:
+    """'Content Studio, the CRM and the TripPlanner' from the combo product list, in list order."""
+    return _join([PRODUCTS[p] for p in products])
+
+
 def context(pricing: dict) -> dict:
     """The placeholder values: the JSON groups plus the derived values."""
     ctx = {k: v for k, v in pricing.items() if not k.startswith("_")}
     contact = dict(ctx["contact"])
     contact["demo_mailto"] = f"mailto:{contact['email']}?subject={quote(contact['demo_subject'])}"
     ctx["contact"] = contact
+    terms = pricing["terms"]
     ctx["derived"] = {
         "crm_core_min": pricing["crm"]["core_per_seat"] * pricing["crm"]["seats_min"],
+        "founding_plans": founding_plans(terms["founding_eligible_plans"]),
+        "founding_not_on": founding_not_on(terms["founding_eligible_plans"]),
+        "combo_products": combo_products(terms["combo_products"]),
     }
     return ctx
 
@@ -70,8 +153,8 @@ def lookup(ctx: dict, dotted: str):
         if not isinstance(node, dict) or part not in node:
             raise KeyError(dotted)
         node = node[part]
-    if isinstance(node, dict):
-        raise KeyError(dotted)
+    if isinstance(node, (dict, list)):
+        raise KeyError(dotted)  # a group or a list term is never printed as is; lists go through derived.*
     return node
 
 

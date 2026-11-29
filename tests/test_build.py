@@ -19,7 +19,12 @@ PRICING = {
     "content": {"starter": 10, "growth": 20, "business": 30, "enterprise_floor": 30},
     "crm": {"core_per_seat": 4, "pro_per_seat": 6, "seats_min": 3},
     "tripplanner": {"hosted": 7, "pro": 9},
-    "terms": {"annual_months_paid": 10, "combo_discount_pct": 5},
+    "terms": {
+        "annual_months_paid": 10,
+        "combo_discount_pct": 5,
+        "founding_eligible_plans": ["content.growth", "content.business", "crm.*", "tripplanner.*"],
+        "combo_products": ["content", "crm", "tripplanner"],
+    },
     "contact": {"email": "hello@example.test", "demo_subject": "Demo please & thanks"},
 }
 
@@ -90,6 +95,65 @@ class BuildTest(unittest.TestCase):
     def test_contact_email_checked(self) -> None:
         self.write_pricing({**PRICING, "contact": {"email": "not-an-address", "demo_subject": "x"}})
         self.page("<p>x</p>")
+        with self.assertRaises(build.BuildError):
+            build.build(self.site, self.pricing, self.dir / "dist")
+
+    def with_terms(self, **terms) -> None:
+        self.write_pricing({**PRICING, "terms": {**PRICING["terms"], **terms}})
+
+    def test_list_terms_render_through_derived_values(self) -> None:
+        self.page("<p>{{derived.founding_plans}}{{derived.founding_not_on}} | {{derived.combo_products}}</p>")
+        out = self.dir / "dist"
+        build.build(self.site, self.pricing, out)
+        self.assertEqual(
+            (out / "index.html").read_text(encoding="utf-8"),
+            "<p>Growth, Business, every CRM plan and every TripPlanner plan (not on Starter)"
+            " | Content Studio, the CRM and the TripPlanner</p>",
+        )
+
+    def test_list_terms_follow_the_setting(self) -> None:
+        """A plan that leaves the founding list is named as left out; the combo text follows its list."""
+        self.with_terms(founding_eligible_plans=["content.business", "crm.pro"], combo_products=["content", "crm"])
+        self.page("<p>{{derived.founding_plans}}{{derived.founding_not_on}} | {{derived.combo_products}}</p>")
+        out = self.dir / "dist"
+        build.build(self.site, self.pricing, out)
+        self.assertEqual(
+            (out / "index.html").read_text(encoding="utf-8"),
+            "<p>Business and CRM Pro (not on Starter, Growth, CRM Core, TripPlanner Hosted or TripPlanner Pro)"
+            " | Content Studio and the CRM</p>",
+        )
+
+    def test_founding_list_covering_every_listed_plan_names_none_left_out(self) -> None:
+        self.with_terms(founding_eligible_plans=["content.*", "crm.*", "tripplanner.*"])
+        ctx = build.context(build.load_pricing(self.pricing))
+        self.assertEqual(ctx["derived"]["founding_not_on"], "")
+        self.assertEqual(
+            ctx["derived"]["founding_plans"],
+            "every Content Studio plan, every CRM plan and every TripPlanner plan",
+        )
+
+    def test_bad_list_terms_fail(self) -> None:
+        cases = {
+            "empty founding list": {"founding_eligible_plans": []},
+            "founding list missing": {"founding_eligible_plans": None},
+            "unknown plan": {"founding_eligible_plans": ["content.platinum"]},
+            "unknown product wildcard": {"founding_eligible_plans": ["hotels.*"]},
+            "not a list": {"founding_eligible_plans": "content.growth"},
+            "duplicate plan": {"founding_eligible_plans": ["crm.*", "crm.*"]},
+            "empty combo list": {"combo_products": []},
+            "unknown product": {"combo_products": ["content", "hotels"]},
+            "plan key in combo list": {"combo_products": ["content.growth"]},
+        }
+        self.page("<p>x</p>")
+        for label, terms in cases.items():
+            with self.subTest(case=label):
+                self.with_terms(**terms)
+                with self.assertRaises(build.BuildError):
+                    build.build(self.site, self.pricing, self.dir / "dist")
+
+    def test_list_term_placeholder_fails(self) -> None:
+        """A list term is never printed raw ("['crm.*', ...]"); only the derived text is."""
+        self.page("<p>{{terms.founding_eligible_plans}}</p>")
         with self.assertRaises(build.BuildError):
             build.build(self.site, self.pricing, self.dir / "dist")
 

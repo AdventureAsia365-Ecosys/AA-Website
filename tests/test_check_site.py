@@ -172,6 +172,24 @@ class RepoSiteTest(unittest.TestCase):
             self.assertIn(f"</span> {value} <span", html)
         self.assertIn("USD", html)
 
+    def test_built_page_states_the_founding_terms(self) -> None:
+        """The approved founding offer: demo data until the papers are signed, the onboarding fee waived only during
+        the founding phase, and the plan / product lists written from the price file (the CIS list settings)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "dist"
+            build.build(ROOT / "site", ROOT / "content" / "pricing.json", out)
+            html = (out / "index.html").read_text(encoding="utf-8")
+        page = check_site.Page()
+        page.feed(html)
+        text = " ".join(" ".join(page.text).split())
+        self.assertEqual(text.count("runs on demo data until our contracts are final and you have signed the pilot"
+                                    " letter and the data processing agreement"), 2)
+        self.assertIn("No onboarding fee during the founding phase.", text)
+        self.assertEqual(text.count("onboarding fee"), 1)
+        ctx = build.context(build.load_pricing(ROOT / "content" / "pricing.json"))
+        self.assertIn(f"months on {ctx['derived']['founding_plans']}{ctx['derived']['founding_not_on']}.", text)
+        self.assertIn(f"Take {ctx['derived']['combo_products']} together:", text)
+
 
 if __name__ == "__main__":
     unittest.main()

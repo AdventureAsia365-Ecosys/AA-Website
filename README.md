@@ -15,8 +15,8 @@ calculator, product pages, the legal pages and the official domain (see [CONTEXT
 | `site/assets/css/site.css` | Site styles. Uses the UI kit tokens only; defines its own variables as `--web-*`, never `--aa-*`. |
 | `site/assets/kit/tokens.css` | Byte copy of the AA-CIS-App UI kit token file (light and dark), pinned in `kit.lock.json`. Never edit it here. |
 | `site/assets/js/theme.js` | Follows the visitor's light / dark setting (`data-theme`). No storage, no network. |
-| `content/pricing.json` | Prices, commercial terms and the contact address: a reviewed snapshot of what the administrator keeps in the CIS admin. USD only. |
-| `tools/build.py` | Builds `dist/`: copies `site/` and fills the placeholders. Fails on an unknown placeholder or a bad price. |
+| `content/pricing.json` | Prices, commercial terms and the contact address: a reviewed snapshot of what the administrator keeps in the CIS admin. USD only. Two terms are lists (the founding-offer plans and the combo products, same keys as the CIS settings); the page text naming those plans and products is written from them. |
+| `tools/build.py` | Builds `dist/`: copies `site/` and fills the placeholders. Fails on an unknown placeholder, a bad price or a list term naming an unknown plan or product. |
 | `tools/check_site.py` | Site rules on `dist/`: English only, noindex, no inline script or style, no third-party origin, USD only, no forbidden claim, kit copy matches the lock. |
 | `tools/repo/lean_guard.py` | Lean repo guard, a byte copy of the AA-Ecosys root copy. |
 | `tests/` | Unit tests of the two tools (stdlib `unittest`). |
