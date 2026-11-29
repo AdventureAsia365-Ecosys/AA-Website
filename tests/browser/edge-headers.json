@@ -1,0 +1,12 @@
+{
+  "_about": "The response headers the edge adds to every answer of the site: a copy of AA-CIS-Infra accounts/aa365/website_edge.tf (local.website_csp and the response headers policy). tests/browser/serve.mjs serves dist/ with these headers so the headless check (tests/browser/site.spec.mjs) runs the page under the production Content-Security-Policy. Change this file in the same wave as a CSP change in Infra.",
+  "headers": {
+    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; upgrade-insecure-requests",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "X-Robots-Tag": "noindex, nofollow"
+  }
+}
