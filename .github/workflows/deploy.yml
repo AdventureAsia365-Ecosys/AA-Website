@@ -3,7 +3,9 @@ name: Deploy
 #   aws s3 sync dist/ -> the private site bucket (AA-CIS-Infra accounts/aa365/website_edge.tf), --delete
 #   aws cloudfront create-invalidation "/*" on the site distribution, and wait for it
 #   a live check of the distribution host: HTTP 200 on / with the noindex, CSP, HSTS and nosniff headers, 404 on a
-#   missing page.
+#   missing page, and HTTP 200 as HTML with the noindex header and meta tag on each legal page's clean address.
+# Clean addresses: tools/build.py writes each legal page twice, privacy.html and privacy (no suffix). The suffix-less
+# files are uploaded with the HTML content type, so /privacy answers from the bucket without a CloudFront function.
 #
 # AWS access: GitHub OIDC, role aa-website-dev-deploy (website_edge.tf). It trusts only this repo's immutable OIDC
 # subject with the `dev` environment, on refs/heads/main. It may list the bucket, put and delete its objects, and create
@@ -93,10 +95,19 @@ jobs:
           BUCKET: ${{ secrets.WEBSITE_BUCKET }}
         run: |
           set -euo pipefail
+          # The clean-address pages: top-level files without a suffix (privacy, terms, cookies, security). The first
+          # sync leaves them out (an excluded key is neither uploaded nor deleted); the second uploads them as HTML.
+          clean=()
+          skip=()
+          while IFS= read -r name; do
+            clean+=(--include "$name")
+            skip+=(--exclude "$name")
+          done < <(find dist -maxdepth 1 -type f ! -name '*.*' -printf '%f\n' | sort)
+          echo "Clean-address pages: ${#skip[@]} arguments"
           aws s3 sync dist/ "s3://${BUCKET}/" --delete --only-show-errors \
-            --exclude "*.html" --cache-control "public, max-age=3600"
+            --exclude "*.html" "${skip[@]}" --cache-control "public, max-age=3600"
           aws s3 sync dist/ "s3://${BUCKET}/" --delete --only-show-errors \
-            --exclude "*" --include "*.html" --cache-control "public, max-age=300" \
+            --exclude "*" --include "*.html" "${clean[@]}" --cache-control "public, max-age=300" \
             --content-type "text/html; charset=utf-8"
 
       - name: Invalidate the CloudFront cache
@@ -129,7 +140,18 @@ jobs:
           # read the page into a variable first: `curl | grep -q` closes the pipe early and pipefail turns curl (23) into a failure
           page=$(curl -sS --max-time 20 "$url")
           grep -q "Adventure Asia Partner" <<<"$page" || { echo "::error::the page text is not the site"; fail=1; }
-          for asset in assets/img/adventure-asia-logo.png assets/fonts/poppins-latin-400-normal.woff2 assets/js/site.js; do
+          # The legal pages by their clean address: 200, served as HTML, noindex header and meta tag, the legal page text.
+          for legal in privacy terms cookies security; do
+            lh=$(curl -sS -D - -o /dev/null --max-time 20 "${url}${legal}" | tr -d '\r')
+            lc=$(printf '%s\n' "$lh" | awk 'NR==1{print $2}')
+            [ "$lc" = "200" ] || { echo "::error::/${legal} answered $lc"; fail=1; continue; }
+            grep -qi '^content-type: text/html' <<<"$lh" || { echo "::error::/${legal} is not served as HTML"; fail=1; }
+            grep -qi '^x-robots-tag: noindex' <<<"$lh" || { echo "::error::/${legal} has no noindex header"; fail=1; }
+            body=$(curl -sS --max-time 20 "${url}${legal}")
+            grep -q '<meta name="robots" content="noindex, nofollow">' <<<"$body" || { echo "::error::/${legal} has no noindex meta tag"; fail=1; }
+            grep -q 'legal entity being confirmed' <<<"$body" || { echo "::error::/${legal} is not the legal page"; fail=1; }
+          done
+          for asset in assets/img/adventure-asia-logo.png assets/fonts/poppins-latin-400-normal.woff2 assets/js/site.js .well-known/security.txt; do
             ac=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "${url}${asset}")
             [ "$ac" = "200" ] || { echo "::error::${asset} answered $ac"; fail=1; }
           done
@@ -138,6 +160,7 @@ jobs:
             echo "- GET / : $code"
             echo "- missing page : $miss"
             echo "- headers checked: x-robots-tag noindex, CSP, HSTS, nosniff"
-            echo "- assets checked: logo, a font, the page script"
+            echo "- legal pages checked: /privacy, /terms, /cookies, /security (200, HTML, noindex header and meta)"
+            echo "- assets checked: logo, a font, the page script, security.txt"
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$fail"

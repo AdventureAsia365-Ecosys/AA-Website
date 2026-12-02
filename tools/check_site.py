@@ -15,6 +15,10 @@ HTML pages (every *.html of the output):
   logo          the header shows the real Adventure Asia logo file (LOGO, the same PNG as the CIS, Booking and
                 Partner apps) next to the word "Partner", never a drawn placeholder mark
   missing       every site path the page loads or links (src, href) is a file of the output ("/" is index.html)
+  legal-links   every page links the four legal pages by their clean address (LEGAL_PAGES: /privacy, /terms, /cookies,
+                /security), in the footer of each page
+  clean-urls    every top-level page other than index.html and 404.html has its clean-address copy (privacy.html ->
+                privacy, same bytes), which the deploy uploads as HTML
 Stylesheets (every *.css of the output except the kit copy):
   css-imports   no @import and no url() to another origin
   kit-tokens    no --aa-* definition outside the kit copy (root ADR 0016: the kit is the only place they are defined)
@@ -26,6 +30,8 @@ Scripts (every *.js of the output):
                 (connect-src 'none'; no third-party origin; the SVG / XLink namespace names are identifiers, allowed)
   csp           no eval / new Function / string timers, and no style="" written from a script (style-src 'self'
                 refuses it; set styles through classes or el.style)
+  security-txt  /.well-known/security.txt (when present) names mailto:<the contact address> and an Expires date that
+                has not passed (RFC 9116: an expired file is ignored by reporters)
 Repo:
   kit-lock      site/assets/kit/tokens.css matches the SHA-256 in kit.lock.json
 
@@ -36,6 +42,7 @@ Usage: python3 tools/check_site.py [dist] [--repo .] [--pricing content/pricing.
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import hashlib
 import json
 import re
@@ -80,6 +87,10 @@ JS_RULES = [
 ISSUE_ID = re.compile(r"\bAA-\d+\b")
 ACCOUNT_ID = re.compile(r"(?<!\d)\d{12}(?!\d)")
 LINK_ATTRS = {"href", "src", "action", "srcset", "poster", "data"}
+# The legal pages (slice 5), linked from the footer of every page by their clean address (tools/build.py writes the
+# copy without .html; the deploy uploads it as HTML).
+LEGAL_PAGES = ("/privacy", "/terms", "/cookies", "/security")
+NO_CLEAN_URL = ("index.html", "404.html")
 
 
 class Page(HTMLParser):
@@ -211,7 +222,25 @@ def check_html(path: Path, text: str, email: str, dist: Path | None = None) -> l
             out.append(f"{name}: logo: the logo needs alt=\"Adventure Asia\"")
     if page.logo_imgs and not page.brand_suffix:
         out.append(f"{name}: logo: no <span class=\"brand-suffix\">Partner</span> next to the logo")
+    linked = {link.strip().split("#", 1)[0].split("?", 1)[0] for link in page.links}
+    for legal in LEGAL_PAGES:
+        if legal not in linked:
+            out.append(f"{name}: legal-links: no link to {legal} (the footer links every legal page)")
     out += missing_files(name, page.links, dist)
+    return out
+
+
+def check_clean_urls(dist: Path) -> list[str]:
+    """Each top-level page other than index / 404 needs its clean-address copy, byte for byte."""
+    out: list[str] = []
+    for page in sorted(dist.glob("*.html")):
+        if page.name in NO_CLEAN_URL:
+            continue
+        clean = page.with_suffix("")
+        if not clean.is_file():
+            out.append(f"{page.name}: clean-urls: {clean.name} is missing (tools/build.py writes it)")
+        elif clean.read_bytes() != page.read_bytes():
+            out.append(f"{page.name}: clean-urls: {clean.name} differs from {page.name}")
     return out
 
 
@@ -273,6 +302,23 @@ def check_kit_lock(repo: Path) -> list[str]:
     return out
 
 
+def check_security_txt(dist: Path, email: str, today: dt.date | None = None) -> list[str]:
+    f = dist / ".well-known" / "security.txt"
+    if not f.is_file():
+        return []
+    text = f.read_text(encoding="utf-8")
+    out: list[str] = []
+    contacts = re.findall(r"(?mi)^Contact:\s*(\S+)\s*$", text)
+    if f"mailto:{email}" not in contacts:
+        out.append(f".well-known/security.txt: security-txt: no 'Contact: mailto:{email}' line")
+    m = re.search(r"(?mi)^Expires:\s*(\d{4}-\d{2}-\d{2})T", text)
+    if not m:
+        out.append(".well-known/security.txt: security-txt: no 'Expires: <ISO date>T...' line")
+    elif dt.date.fromisoformat(m.group(1)) <= (today or dt.date.today()):
+        out.append(f".well-known/security.txt: security-txt: Expires {m.group(1)} has passed (set a new date)")
+    return out
+
+
 def check(dist: Path, repo: Path, pricing: Path) -> list[str]:
     email = json.loads(pricing.read_text(encoding="utf-8"))["contact"]["email"]
     findings: list[str] = []
@@ -290,6 +336,8 @@ def check(dist: Path, repo: Path, pricing: Path) -> list[str]:
         findings += check_js(js.relative_to(dist), js.read_text(encoding="utf-8"))
     if pages:
         findings += check_logo_file(dist)
+        findings += check_clean_urls(dist)
+        findings += check_security_txt(dist, email)
     built_kit = dist / KIT_COPY
     src_kit = repo / "site" / KIT_COPY
     if built_kit.is_file() and src_kit.is_file() and built_kit.read_bytes() != src_kit.read_bytes():

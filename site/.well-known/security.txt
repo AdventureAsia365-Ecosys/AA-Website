@@ -1,0 +1,7 @@
+# Security contact of the Adventure Asia Partner website and the agency services (RFC 9116).
+# How to report and the limits of testing: https://partners.lumiguides.it.com/security
+Contact: mailto:info@adventure.asia
+Expires: 2027-06-01T00:00:00.000Z
+Preferred-Languages: en
+Canonical: https://partners.lumiguides.it.com/.well-known/security.txt
+Policy: https://partners.lumiguides.it.com/security

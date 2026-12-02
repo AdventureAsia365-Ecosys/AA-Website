@@ -1,5 +1,6 @@
 // Serves dist/ on 127.0.0.1 with the edge's response headers (edge-headers.json), the way CloudFront does: index.html
-// for "/", the site's 404.html with status 404 for a missing file. Test helper only (no dependency, Node 22).
+// for "/", the site's 404.html with status 404 for a missing file, and a file without a suffix (the clean address of a
+// legal page, /privacy) as HTML, the content type the deploy uploads it with. Test helper only (no dependency, Node 22).
 // "upgrade-insecure-requests" is dropped here: it would upgrade the local http:// requests; it restricts nothing that
 // the other directives allow, so the check stays the production policy.
 import { createServer } from "node:http";
@@ -26,7 +27,7 @@ createServer(async (req, res) => {
   if (rel.startsWith("..")) { res.writeHead(400); res.end(); return; }
   try {
     const body = await readFile(join(dist, rel));
-    res.writeHead(200, { ...headers, "Content-Type": TYPES[extname(rel)] || "application/octet-stream" });
+    res.writeHead(200, { ...headers, "Content-Type": (extname(rel) === "" ? TYPES[".html"] : TYPES[extname(rel)]) || "application/octet-stream" });
     res.end(body);
   } catch {
     const body = await readFile(join(dist, "404.html"));

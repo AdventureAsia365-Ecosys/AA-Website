@@ -133,3 +133,49 @@ test("missing page answers 404 with the site's page, under the CSP", async ({ pa
   // response listener in watch().
   expect(problems.filter((p) => !/^console error: Failed to load resource: .*status of 404/.test(p))).toEqual([]);
 });
+
+// The legal pages by their clean address (tools/build.py writes privacy next to privacy.html; serve.mjs, like the
+// deploy, serves a suffix-less file as HTML): under the CSP, in both themes, phone and desktop, with the footer links to
+// every legal page, the entity line, no horizontal scroll and nothing in browser storage.
+const LEGAL = [
+  { path: "/privacy", h1: "Privacy notice", draft: true },
+  { path: "/terms", h1: "Terms of use", draft: true },
+  { path: "/cookies", h1: "Cookie statement", draft: true },
+  { path: "/security", h1: "Security and data", draft: false },
+];
+for (const c of [CASES[0], CASES[3]]) {
+  for (const legal of LEGAL) {
+    test(`legal page ${legal.path} under the production CSP: ${c.name}`, async ({ page }) => {
+      await page.setViewportSize(c.viewport);
+      await page.emulateMedia({ colorScheme: c.colorScheme, reducedMotion: c.reducedMotion });
+      const problems = watch(page);
+      const res = await page.goto(legal.path);
+      expect(res.status()).toBe(200);
+      expect(res.headers()["content-type"]).toContain("text/html");
+      await page.waitForLoadState("load");
+      await expect(page.locator("html")).toHaveAttribute("data-theme", c.colorScheme);
+      await expect(page.locator("h1")).toHaveText(legal.h1);
+      await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex, nofollow");
+      await expect(page.locator(".legal-meta")).toContainText("Operated by Adventure Asia (legal entity being confirmed)");
+      await expect(page.locator(".draft-note")).toHaveCount(legal.draft ? 1 : 0);
+      if (legal.draft) await expect(page.locator(".draft-note")).toContainText("Draft – pending legal review.");
+      for (const l of LEGAL) await expect(page.locator(`.site-foot a[href="${l.path}"]`)).toHaveCount(1);
+      await expect(page.locator(`.site-foot a[href="${legal.path}"]`)).toHaveAttribute("aria-current", "page");
+      await expect(page.locator(".legal-doc .mail-addr").first()).toHaveText(pricing.contact.email);
+      expect(await page.locator(".brand img").evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      expect(await page.evaluate(() => [localStorage.length, sessionStorage.length, document.cookie])).toEqual([0, 0, ""]);
+      expect(await violations(page)).toEqual([]);
+      expect(problems).toEqual([]);
+      if (SHOTS) await page.screenshot({ path: join(SHOTS, `${legal.path.slice(1)}-${c.name.replace(/ /g, "-")}.png`), fullPage: true });
+    });
+  }
+}
+
+test("every page links the four legal pages from its footer", async ({ page }) => {
+  for (const path of ["/", "/no-such-page", ...LEGAL.map((l) => l.path)]) {
+    await page.goto(path);
+    for (const l of LEGAL) await expect(page.locator(`.site-foot a[href="${l.path}"]`), `${path} -> ${l.path}`).toHaveCount(1);
+    await expect(page.locator(".site-foot")).toContainText("Operated by Adventure Asia (legal entity being confirmed)");
+  }
+});
