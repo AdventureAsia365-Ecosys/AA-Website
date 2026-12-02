@@ -22,7 +22,9 @@ GOOD = """<!doctype html>
 <link rel="stylesheet" href="/assets/css/site.css"><script src="/assets/js/theme.js"></script></head>
 <body><header><a class="brand" href="#top"><img src="/assets/img/adventure-asia-logo.png" alt="Adventure Asia">
 <span class="brand-suffix">Partner</span></a></header><main><h1>Lantern Bay Travel</h1><p>from 12 USD / month</p>
-<a href="#pricing">Prices</a> <a href="mailto:hello@example.test?subject=Demo">Book a demo</a></main></body>
+<a href="#pricing">Prices</a> <a href="mailto:hello@example.test?subject=Demo">Book a demo</a></main>
+<footer><a href="/privacy">Privacy</a> <a href="/terms">Terms</a> <a href="/cookies">Cookies</a>
+<a href="/security">Security</a></footer></body>
 </html>
 """
 
@@ -115,12 +117,55 @@ class HtmlRulesTest(unittest.TestCase):
             (dist / "assets" / "css").mkdir(parents=True)
             (dist / "assets" / "css" / "site.css").write_text("", encoding="utf-8")
             (dist / "index.html").write_text("", encoding="utf-8")
+            for legal in check_site.LEGAL_PAGES:
+                (dist / legal.lstrip("/")).write_text("", encoding="utf-8")
             html = GOOD.replace("<main>", '<main><a href="/">home</a><a href="/#pricing">p</a>')
             out = check_site.check_html(Path("index.html"), html, EMAIL, dist)
             missing = sorted(f for f in out if ": missing:" in f)
             self.assertEqual(len(missing), 2, out)  # theme.js and the logo
             self.assertIn("theme.js", missing[1])
             self.assertIn("adventure-asia-logo.png", missing[0])
+
+
+class LegalPagesTest(unittest.TestCase):
+    def test_every_legal_link_required(self) -> None:
+        for legal in check_site.LEGAL_PAGES:
+            with self.subTest(page=legal):
+                out = findings(GOOD.replace(f'<a href="{legal}">', '<a href="#x">'))
+                self.assertEqual([f for f in out if ": legal-links:" in f],
+                                 [f"index.html: legal-links: no link to {legal} (the footer links every legal page)"])
+
+    def test_legal_link_with_fragment_counts(self) -> None:
+        out = findings(GOOD.replace('<a href="/terms">', '<a href="/terms#t-use">'))
+        self.assertEqual(out, [])
+
+    def test_clean_url_copy_required_and_identical(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            dist = Path(tmp)
+            for name in ("index.html", "404.html", "privacy.html", "terms.html"):
+                (dist / name).write_text(name, encoding="utf-8")
+            (dist / "privacy").write_text("privacy.html", encoding="utf-8")
+            (dist / "terms").write_text("stale", encoding="utf-8")
+            out = check_site.check_clean_urls(dist)
+            self.assertEqual(out, ["terms.html: clean-urls: terms differs from terms.html"])
+            (dist / "terms").unlink()
+            self.assertEqual(check_site.check_clean_urls(dist),
+                             ["terms.html: clean-urls: terms is missing (tools/build.py writes it)"])
+
+    def test_security_txt_contact_and_expiry(self) -> None:
+        import datetime as dt
+
+        with tempfile.TemporaryDirectory() as tmp:
+            dist = Path(tmp)
+            self.assertEqual(check_site.check_security_txt(dist, EMAIL), [])  # optional file
+            f = dist / ".well-known" / "security.txt"
+            f.parent.mkdir()
+            f.write_text(f"Contact: mailto:{EMAIL}\nExpires: 2027-06-01T00:00:00.000Z\n", encoding="utf-8")
+            self.assertEqual(check_site.check_security_txt(dist, EMAIL, dt.date(2026, 12, 2)), [])
+            out = check_site.check_security_txt(dist, EMAIL, dt.date(2027, 6, 1))
+            self.assertTrue(any("has passed" in x for x in out), out)
+            out = check_site.check_security_txt(dist, "other@example.test", dt.date(2026, 12, 2))
+            self.assertTrue(any("no 'Contact: mailto:other@example.test'" in x for x in out), out)
 
 
 class JsRulesTest(unittest.TestCase):
@@ -262,6 +307,30 @@ class RepoSiteTest(unittest.TestCase):
             found = check_site.check(out, ROOT, ROOT / "content" / "pricing.json")
             self.assertTrue(any("fonts.css: missing:" in f for f in found), found)
             self.assertTrue(all(": missing: '/assets/fonts/" in f for f in found), found)
+
+    def test_built_legal_pages(self) -> None:
+        """The four legal pages: clean-address copies, the entity line, the draft banner on the three legal texts,
+        and the privacy notice states what the edge keeps (no access logs) and that the site sets no cookies."""
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "dist"
+            build.build(ROOT / "site", ROOT / "content" / "pricing.json", out)
+            texts = {}
+            for legal in check_site.LEGAL_PAGES:
+                name = legal.lstrip("/")
+                self.assertEqual((out / name).read_bytes(), (out / f"{name}.html").read_bytes())
+                page = check_site.Page()
+                page.feed((out / name).read_text(encoding="utf-8"))
+                texts[name] = " ".join(" ".join(page.text).split())
+            self.assertFalse((out / "index").exists())
+            self.assertFalse((out / "404").exists())
+        for name, text in texts.items():
+            with self.subTest(page=name):
+                self.assertIn("Operated by Adventure Asia (legal entity being confirmed)", text)
+                self.assertIn("Adventure Asia Partner", text)
+                self.assertEqual("Draft – pending legal review." in text, name != "security")
+        self.assertIn("We have not switched on CloudFront access logs or real-time logs", texts["privacy"])
+        self.assertIn("This site sets no cookies", texts["cookies"])
+        self.assertIn("draft v0.7", texts["terms"])
 
     def test_built_page_shows_the_launch_prices(self) -> None:
         pricing = json.loads((ROOT / "content" / "pricing.json").read_text(encoding="utf-8"))

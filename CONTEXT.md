@@ -17,7 +17,8 @@ Decisions this repo follows (tech lead, 27/11/2026, commercial advisory S295):
 | Prices | Public (the launch price list of root ADR 0019, amendment S282); Enterprise "contact us". |
 | Founding offer | Free pilot until go-live, on demo (synthetic) data only until the lawyer approves the contract set and the pilot letter and DPA are signed; then 30 % off for 12 months (10 agencies, not on Starter), price locked 12 months; no onboarding fee during the founding phase. The plans the offer covers and the combo products are CIS list settings copied into `content/pricing.json`, never page copy. |
 | Demo requests | The demo button is an e-mail link (`mailto:`) to the company mailbox until a lawyer approves the site's privacy notice; then the CRM business-inquiry form (slice 2). |
-| Indexing | `noindex` (meta tag and `X-Robots-Tag` header) until the legal pages exist. |
+| Indexing | `noindex` (meta tag and `X-Robots-Tag` header). The legal pages exist since 02/12/2026 (S301), but `noindex` stays until the business owner names the contracting company (the entity line still reads "legal entity being confirmed") and a lawyer has reviewed the drafts. |
+| Legal pages | `/privacy`, `/terms`, `/cookies`, `/security` (tech lead, 02/12/2026, S301): shipped with the entity line "Operated by Adventure Asia (legal entity being confirmed)"; privacy, terms and cookies marked "Draft – pending legal review". The privacy text describes what the site really does: no form, cookie, storage or tracker; CloudFront access logs and real-time logs are off (checked live 02/12/2026, Infra `website_edge.tf`: "No access logs"); e-mail sent to the demo address. Terms summarise the partner terms (draft v0.7, agency portal) without copying them. |
 | Domain | `partners.lumiguides.it.com` (tech lead, 29/11/2026, S298: a sub-domain of the Dev domain, noindex, until the company domain's DNS is available); the official domain is slice 6. |
 | Design | Mockup D, approved by the tech lead on 29/11/2026 (S298): kit tokens (gold / slate / cream, Fahkwang + Poppins, pill buttons), the real Adventure Asia logo next to "Partner", system light / dark only (no stored theme). |
 
@@ -28,6 +29,9 @@ Decisions this repo follows (tech lead, 27/11/2026, commercial advisory S295):
   form post, no cookie, no browser storage, no tracker, no third-party origin (fonts are self-hosted from the pinned
   `@fontsource` packages). The Content-Security-Policy is set at the edge and allows the site's own files only; a
   headless check (`tests/browser/`) runs the page under it in CI.
+- **Clean addresses without an edge function.** A legal page is built twice, `privacy.html` and `privacy`; the deploy
+  uploads the suffix-less copy with the HTML content type, so `/privacy` answers from the bucket (CloudFront has no
+  function or Lambda@Edge on this site). A new top-level page gets the same treatment automatically.
 - **No data collected.** The page takes no input. Slice 2 embeds the CRM's hosted form (an iframe from the CRM
   client host); the site never stores or forwards personal data itself.
 - **Prices are data owned by the CIS admin.** `content/pricing.json` is a reviewed snapshot; the CIS admin is the
@@ -57,5 +61,5 @@ a CloudFront web ACL is not free and the site takes no input.
 | 2 | CRM business-inquiry form (iframe) + the AA Sales tenant, behind a switch | after the lawyer approves the privacy notice |
 | 3 | Public CIS plan endpoint + pricing page and calculator | planned |
 | 4 | Product pages | planned |
-| 5 | Security & data page, legal pages (privacy, terms, cookie statement) | before `noindex` is removed |
+| 5 | Security & data page, legal pages (privacy, terms, cookie statement) | shipped 02/12/2026 as drafts; `noindex` removal waits for the entity and the lawyer |
 | 6 | SEO, the official domain, company-domain mail | planned |

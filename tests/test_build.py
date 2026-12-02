@@ -206,6 +206,27 @@ class BuildTest(unittest.TestCase):
         with self.assertRaisesRegex(build.BuildError, "npm ci"):
             build.build(self.site, self.pricing, self.dir / "dist", self.dir / "no_modules")
 
+    def test_clean_address_copies(self) -> None:
+        """Every top-level page other than index / 404 is also written without .html (privacy.html -> privacy)."""
+        self.page("<p>{{contact.email}}</p>")
+        self.page("<p>404</p>", "404.html")
+        self.page("<p>p {{contact.email}}</p>", "privacy.html")
+        (self.site / "sub").mkdir()
+        self.page("<p>deep</p>", "sub/page.html")
+        out = self.dir / "dist"
+        written = build.build(self.site, self.pricing, out)
+        self.assertEqual((out / "privacy").read_text(encoding="utf-8"), "<p>p hello@example.test</p>")
+        self.assertIn(out / "privacy", written)
+        self.assertFalse((out / "index").exists())
+        self.assertFalse((out / "404").exists())
+        self.assertFalse((out / "sub" / "page").exists())
+
+    def test_clean_address_clash_fails(self) -> None:
+        self.page("<p>p</p>", "privacy.html")
+        (self.site / "privacy").write_text("a file of the same name", encoding="utf-8")
+        with self.assertRaisesRegex(build.BuildError, "already exists"):
+            build.build(self.site, self.pricing, self.dir / "dist")
+
     def test_repo_site_builds(self) -> None:
         """The real site and price file build without an unknown placeholder."""
         out = self.dir / "real"

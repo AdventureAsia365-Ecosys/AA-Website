@@ -78,5 +78,16 @@ class BuildNeedsPackagesTest(unittest.TestCase):
         self.assertGreaterEqual(found, 3, "CI site, CI browser and the deploy build the site")
 
 
+class DeployLegalPagesTest(unittest.TestCase):
+    def test_clean_addresses_are_uploaded_as_html_and_checked_live(self) -> None:
+        """tools/build.py writes privacy, terms, cookies and security without a suffix: the deploy must upload them in
+        the HTML sync (content type text/html), keep them out of the asset sync, and check each one live."""
+        text = (WORKFLOWS / "deploy.yml").read_text(encoding="utf-8")
+        self.assertIn("find dist -maxdepth 1 -type f ! -name '*.*'", text)
+        self.assertRegex(text, r'--exclude "\*\.html" "\$\{skip\[@\]\}"')
+        self.assertRegex(text, r'--include "\*\.html" "\$\{clean\[@\]\}"[^\n]*\\\n\s*--content-type "text/html')
+        self.assertIn("for legal in privacy terms cookies security; do", text)
+
+
 if __name__ == "__main__":
     unittest.main()

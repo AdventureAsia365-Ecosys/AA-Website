@@ -6,14 +6,17 @@ demo by e-mail. Static HTML, CSS and two ES-module script files, no framework, n
 Version 2 follows the design the tech lead approved on 29/11/2026 (Mockup D: hero route map, product demos, route
 steps, plan cards with an estimator, founding offer), on `https://partners.lumiguides.it.com` (noindex).
 
-Slice 1 of the commercial site plan. Later slices add the CRM business-inquiry form, the pricing page with a
-calculator, product pages, the legal pages and the official domain (see [CONTEXT.md](CONTEXT.md)).
+Slice 1 of the commercial site plan, plus the legal pages of slice 5 (`/privacy`, `/terms`, `/cookies`, `/security`,
+02/12/2026). Later slices add the CRM business-inquiry form, the pricing page with a calculator, product pages and
+the official domain (see [CONTEXT.md](CONTEXT.md)).
 
 ## Layout
 
 | Path | What it is |
 |---|---|
 | `site/index.html`, `site/404.html` | The pages. Copy is written here, in English. `{{...}}` placeholders take values from `content/pricing.json`. |
+| `site/privacy.html`, `site/terms.html`, `site/cookies.html`, `site/security.html` | The legal pages (slice 5): privacy notice, terms of use, cookie statement, security and data. Served at their clean address (`/privacy`, ...): the build also writes each one without `.html`, and the deploy uploads that copy as HTML. Every page's footer links all four. Privacy, terms and cookies carry "Draft – pending legal review"; the entity line reads "Operated by Adventure Asia (legal entity being confirmed)" until the business owner names the contracting company. |
+| `site/.well-known/security.txt` | Security contact (RFC 9116), pointing to `/security`. `tools/check_site.py` fails when its contact is not the price file's address or its `Expires` date has passed. |
 | `site/assets/css/site.css` | Site styles. Uses the UI kit tokens only; defines its own variables as `--web-*`, never `--aa-*`. |
 | `site/assets/kit/tokens.css` | Byte copy of the AA-CIS-App UI kit token file (light and dark), pinned in `kit.lock.json`. Never edit it here. |
 | `site/assets/js/theme.js` | Follows the visitor's light / dark setting (`data-theme`). No storage, no network. |
@@ -22,7 +25,7 @@ calculator, product pages, the legal pages and the official domain (see [CONTEXT
 | `site/assets/img/adventure-asia-logo.png` | The Adventure Asia logo, the same file as the CIS, Booking and Partner apps. |
 | `content/pricing.json` | Prices, commercial terms and the contact address: a reviewed snapshot of what the administrator keeps in the CIS admin. USD only. Two terms are lists (the founding-offer plans and the combo products, same keys as the CIS settings); the page text naming those plans and products is written from them. |
 | `tools/build.py` | Builds `dist/`: copies `site/`, fills the placeholders and copies the fonts from `node_modules` (`npm ci` first). Fails on an unknown placeholder, a bad price, a list term naming an unknown plan or product, or a missing font. |
-| `tools/check_site.py` | Site rules on `dist/`: English only, noindex, no inline script or style, no third-party origin, USD only, no forbidden claim, the real logo next to "Partner", no missing file, no browser storage / network call / eval / inline style in the scripts, kit copy matches the lock. |
+| `tools/check_site.py` | Site rules on `dist/`: English only, noindex, footer links to the four legal pages, a clean-address copy of each legal page, a valid security.txt, no inline script or style, no third-party origin, USD only, no forbidden claim, the real logo next to "Partner", no missing file, no browser storage / network call / eval / inline style in the scripts, kit copy matches the lock. |
 | `tools/repo/lean_guard.py` | Lean repo guard, a byte copy of the AA-Ecosys root copy. |
 | `tests/` | Unit tests of the two tools and the workflow rules (stdlib `unittest`). |
 | `tests/browser/` | Headless check (Playwright): `serve.mjs` serves `dist/` with the edge headers (`edge-headers.json`, a copy of the Infra CSP), `site.spec.mjs` fails on any CSP violation or console error. |
@@ -59,7 +62,7 @@ node tests/browser/serve.mjs                      # open http://127.0.0.1:4178 w
 | `secret-scan.yml` | every pull request | gitleaks on the lines a pull request adds and on its squash preview |
 | `secret-scan-history.yml` | nightly, push to main | gitleaks on every commit of every branch and pull request head |
 | `pr-title.yml` | every pull request | conventional title, Linear ids only on the `Refs` line |
-| `deploy.yml` | push to main, on demand | build, `aws s3 sync` to the private bucket, CloudFront invalidation, live check (headers, 404, logo, a font, the script) |
+| `deploy.yml` | push to main, on demand | build, `aws s3 sync` to the private bucket (the suffix-less legal pages as HTML), CloudFront invalidation, live check (headers, 404, the four legal pages as HTML with noindex, logo, a font, the script, security.txt) |
 
 Hosting is in AA-CIS-Infra (`accounts/aa365/website_edge.tf`): the host `partners.lumiguides.it.com` (ACM certificate
 and alias records in the public Route 53 zone of the same account), a private S3 bucket behind CloudFront with origin

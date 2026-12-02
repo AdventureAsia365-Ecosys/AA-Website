@@ -17,6 +17,11 @@ change of this file only.
 HTML-escaped JSON for a data attribute: the page script (assets/js/site.js) reads every price and term from it, so the
 plan cards and the estimator never carry a number of their own.
 
+Clean addresses: every top-level page other than index.html and 404.html (the legal pages: privacy, terms, cookies,
+security) is also written without its .html suffix (<out>/privacy next to <out>/privacy.html), so /privacy answers
+from the private bucket without a CloudFront function. The deploy uploads those files with an HTML content type, and
+the pages link the clean address.
+
 Fonts: the woff2 files are not in git. The build copies FONT_FILES from the pinned @fontsource packages
 (node_modules, `npm ci`) into <out>/assets/fonts/; a missing file stops the build.
 
@@ -42,6 +47,8 @@ from urllib.parse import quote
 ROOT = Path(__file__).resolve().parent.parent
 PLACEHOLDER = re.compile(r"\{\{\s*([a-z0-9_.]+)\s*\}\}")
 HTML_SUFFIX = ".html"
+# Top-level pages that keep only their .html address (the root object and the edge's error page).
+NO_CLEAN_URL = ("index.html", "404.html")
 
 
 # Display names of the CIS products and plans (CIS shared.plan, migration 355; plan_key = "<product>.<tier>").
@@ -228,6 +235,23 @@ def render(text: str, ctx: dict, name: str = "<template>") -> str:
     return out
 
 
+def clean_url_pages(out: Path) -> list[Path]:
+    """The top-level pages of <out> that are also served without their .html suffix."""
+    return sorted(p for p in out.glob(f"*{HTML_SUFFIX}") if p.is_file() and p.name not in NO_CLEAN_URL)
+
+
+def write_clean_urls(out: Path) -> list[Path]:
+    """Write <out>/<name> as a byte copy of <out>/<name>.html for every clean-address page."""
+    written: list[Path] = []
+    for page in clean_url_pages(out):
+        dst = page.with_suffix("")
+        if dst.exists():
+            raise BuildError(f"{dst.name}: a file of that name already exists next to {page.name}")
+        shutil.copyfile(page, dst)
+        written.append(dst)
+    return written
+
+
 def build(site: Path, pricing_path: Path, out: Path, fonts_root: Path | None = None) -> list[Path]:
     """Build <out> from <site>. fonts_root None skips the fonts (unit tests); the CLI always passes node_modules."""
     ctx = context(load_pricing(pricing_path))
@@ -243,6 +267,7 @@ def build(site: Path, pricing_path: Path, out: Path, fonts_root: Path | None = N
         else:
             shutil.copyfile(src, dst)
         written.append(dst)
+    written += write_clean_urls(out)
     if fonts_root is not None:
         written += copy_fonts(fonts_root, out)
     return written

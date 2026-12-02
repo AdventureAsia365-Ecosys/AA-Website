@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="light dark">
+<title>Security and data: Adventure Asia Partner</title>
+<meta name="description" content="How the Adventure Asia Partner website and the agency services protect data, and how to report a security problem.">
+<link rel="icon" href="/assets/img/adventure-asia-logo.png" type="image/png">
+<link rel="stylesheet" href="/assets/kit/tokens.css">
+<link rel="stylesheet" href="/assets/css/fonts.css">
+<link rel="stylesheet" href="/assets/css/site.css">
+<script src="/assets/js/theme.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site-head">
+  <div class="wrap head-row">
+    <a class="brand" href="/" aria-label="Adventure Asia Partner, home">
+      <img src="/assets/img/adventure-asia-logo.png" alt="Adventure Asia" width="75" height="48">
+      <span class="brand-suffix">Partner</span>
+    </a>
+    <nav aria-label="Main">
+      <ul class="nav">
+        <li><a href="/">Home</a></li>
+        <li class="nav-cta"><a class="btn btn-gold btn-sm" href="{{contact.demo_mailto}}">Book a demo</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="sec legal">
+  <div class="wrap">
+    <article class="legal-doc" aria-labelledby="doc-title">
+      <p class="eyebrow">Trust</p>
+      <h1 id="doc-title">Security and data</h1>
+      <p class="legal-meta">Last updated 2 December 2026. Adventure Asia Partner. Operated by Adventure Asia (legal entity being confirmed).</p>
+      <p class="lead">What protects this website and the agency services today, in plain terms. We describe only what is in place now.</p>
+
+      <section aria-labelledby="s-site">
+        <h2 id="s-site">1. This website</h2>
+        <ul>
+          <li><strong>Nothing to steal.</strong> The site is a set of static files. It has no form, no account, no database and no cookie, and it collects no data from visitors.</li>
+          <li><strong>Encrypted connections only.</strong> Every page is served over HTTPS. Plain HTTP requests are redirected, and browsers are told to use HTTPS for this host for two years.</li>
+          <li><strong>Only its own code.</strong> A strict content security policy lets the page load scripts, styles, images and fonts from this site only. There is no third-party script, and the page cannot be framed by another site.</li>
+          <li><strong>Private storage.</strong> The files sit in a private storage bucket that only the content delivery network can read.</li>
+          <li><strong>Checked changes.</strong> Every change goes through a pull request with automated checks, including a scan for leaked secrets, before an automated deploy publishes it.</li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="s-services">
+        <h2 id="s-services">2. The agency services</h2>
+        <ul>
+          <li><strong>Hosting.</strong> Content Studio, the CRM and TripPlanner run on Amazon Web Services, with data stored in the United States (the Northern California region).</li>
+          <li><strong>Sign-in.</strong> Agency users are added by invitation only. Each person has their own sign-in with a password of at least 14 characters and a required second step, a code from an authenticator app. The agency’s account owner sets each person’s role and removes access.</li>
+          <li><strong>Encryption.</strong> Connections to the services use HTTPS, and the database refuses connections without TLS. The database and file storage are encrypted at rest. In the CRM, the personal fields of an agency’s clients are also encrypted with a key that belongs to that agency.</li>
+          <li><strong>Separation.</strong> Each agency’s data is kept apart from every other agency’s, and each application uses its own database role and its own secrets.</li>
+          <li><strong>Backups.</strong> The database is backed up automatically with point-in-time restore for 14 days, and we practise restoring it.</li>
+          <li><strong>Audit trails.</strong> Staff actions in the apps and changes to the cloud account are recorded.</li>
+          <li><strong>AI features.</strong> AI runs on accounts that Adventure Asia holds in its own name with the model providers named in the partner terms. Agencies get no provider account or key, and AI spending is capped.</li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="s-pilot">
+        <h2 id="s-pilot">3. Pilots and contracts</h2>
+        <p>The services are under active development. Pilots run on demo data until our contracts are final and the agency has signed the pilot letter and the data processing agreement. For an agency’s client data, the data processing agreement sets out Adventure Asia’s duties as processor, with an annex that lists the security measures in detail; those documents are drafts pending legal review, and we share them with agencies before a pilot.</p>
+      </section>
+
+      <section aria-labelledby="s-report">
+        <h2 id="s-report">4. Reporting a security problem</h2>
+        <p>If you think you have found a security problem in this website or in one of the services, write to <span class="mail-addr">{{contact.email}}</span> with “Security” in the subject. Tell us what you found and how to reproduce it. We read every report and will reply to you.</p>
+        <p>Please test only with your own account and data, do not access or change other people’s data, and do not run tests that slow the services down or send automated traffic at scale. We will not take action against anyone who reports a problem to us in good faith and within these limits.</p>
+      </section>
+    </article>
+  </div>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap foot-row">
+    <div class="foot-id">
+      <p><strong>Adventure Asia Partner</strong>. Operated by Adventure Asia (legal entity being confirmed).</p>
+      <p>This site sets no cookies and uses no trackers.</p>
+    </div>
+    <nav aria-label="Legal">
+      <ul class="foot-links">
+        <li><a href="/privacy">Privacy</a></li>
+        <li><a href="/terms">Terms</a></li>
+        <li><a href="/cookies">Cookies</a></li>
+        <li><a href="/security" aria-current="page">Security</a></li>
+      </ul>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>
