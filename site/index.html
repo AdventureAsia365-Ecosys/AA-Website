@@ -56,7 +56,7 @@
     <div class="hero-copy">
       <p class="eyebrow">For travel agencies</p>
       <h1 id="heroTitle">Asia tour content, a CRM and a trip planner, <span class="hl">in your brand<svg viewBox="0 0 400 30" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M4 20 C 70 6, 120 28, 190 16 S 320 6, 396 14"/></svg></span></h1>
-      <p class="lead">A ready catalogue of Asia tours written for your agency's brand, a CRM that turns enquiries into bookings, and a map-based trip planner for your website. Public prices, in USD.</p>
+      <p class="lead">A ready catalogue of Asia tours written for your agency's brand, a CRM that turns enquiries into bookings, and a map-based trip planner for your website. <!-- plan-fees:charge -->Public prices, in USD.<!-- /plan-fees --><!-- plan-fees:reference_only -->Public reference prices in USD, and plan fees free at launch.<!-- /plan-fees --></p>
       <div class="cta">
         <a class="btn btn-gold" href="{{contact.demo_mailto}}">Book a demo <svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
         <a class="btn btn-line" href="#pricing">See prices</a>
@@ -438,9 +438,9 @@
 <section class="sec sec-tight" id="pricing" aria-labelledby="pricingTitle">
   <div class="wrap">
     <div class="sec-head">
-      <div><p class="eyebrow">Pricing</p><h2 id="pricingTitle">Public prices, in USD</h2></div>
+      <div><p class="eyebrow">Pricing</p><h2 id="pricingTitle"><!-- plan-fees:charge -->Public prices, in USD<!-- /plan-fees --><!-- plan-fees:reference_only -->Reference prices, in USD<!-- /plan-fees --></h2></div>
       <div>
-        <p class="sec-lead">All prices in USD per month, excluding taxes. Switch to yearly to see the yearly price.</p>
+        <p class="sec-lead"><!-- plan-fees:charge -->All prices in USD per month, excluding taxes.<!-- /plan-fees --><!-- plan-fees:reference_only -->Reference prices in USD per month, excluding taxes. Plan fees are free at launch.<!-- /plan-fees --> Switch to yearly to see the yearly price.</p>
         <div class="pricing-tools">
           <div class="billing" role="group" aria-label="Billing period" id="billing">
             <button type="button" aria-pressed="true" data-period="month">Monthly</button><button type="button" aria-pressed="false" data-period="year">Yearly <small>12 for {{terms.annual_months_paid}}</small></button>
@@ -450,6 +450,9 @@
       </div>
     </div>
 
+<!-- plan-fees:reference_only -->
+    <p class="launch-note" id="launchNote"><b>Free at launch.</b> The prices below are reference prices: during launch pricing, plan fees are free for every agency. Your signed agreement states when plan fees start.</p>
+<!-- /plan-fees -->
     <ul class="passes">
       <li class="pass" data-product="content" data-unit="">
         <div class="pass-main">
@@ -511,7 +514,7 @@
 
     <div class="est" id="estimator" data-pricing="{{derived.pricing_json}}">
       <div class="est-form">
-        <div><p class="eyebrow">Plan your route</p><h3>Put your plan together</h3><p class="hint">An estimate from the public prices, excluding taxes. Your quote confirms it.</p></div>
+        <div><p class="eyebrow">Plan your route</p><h3>Put your plan together</h3><p class="hint"><!-- plan-fees:charge -->An estimate from the public prices, excluding taxes. Your quote confirms it.<!-- /plan-fees --><!-- plan-fees:reference_only -->An estimate at reference prices, excluding taxes. Plan fees are free at launch; your quote confirms the terms.<!-- /plan-fees --></p></div>
         <fieldset class="field"><legend>Content Studio</legend>
           <div class="seg" role="group" aria-label="Content Studio plan" id="e-content"><button type="button" data-v="starter" aria-pressed="false">Starter</button><button type="button" data-v="growth" aria-pressed="true">Growth</button><button type="button" data-v="business" aria-pressed="false">Business</button></div></fieldset>
         <fieldset class="field"><legend>CRM</legend>
@@ -545,7 +548,7 @@
         <h2 id="foundTitle">Join as one of our first {{terms.founding_places}} agencies</h2>
         <ul class="visa-list">
           <li><svg aria-hidden="true"><use href="#i-stamp"/></svg><span><strong>Free pilot until you go live.</strong> It runs on demo data until our contracts are final and you have signed the pilot letter and the data processing agreement.</span></li>
-          <li><svg aria-hidden="true"><use href="#i-stamp"/></svg><span>Then <strong>{{terms.founding_discount_pct}}% off for {{terms.founding_months}} months</strong> on {{derived.founding_plans}}{{derived.founding_not_on}}.</span></li>
+          <li><svg aria-hidden="true"><use href="#i-stamp"/></svg><span><!-- plan-fees:charge -->Then<!-- /plan-fees --><!-- plan-fees:reference_only -->When plan fees start,<!-- /plan-fees --> <strong>{{terms.founding_discount_pct}}% off for {{terms.founding_months}} months</strong> on {{derived.founding_plans}}{{derived.founding_not_on}}.</span></li>
           <li><svg aria-hidden="true"><use href="#i-stamp"/></svg><span>Your price is <strong>locked for {{terms.price_lock_months}} months</strong>.</span></li>
           <li><svg aria-hidden="true"><use href="#i-stamp"/></svg><span><strong>No onboarding fee</strong> during the founding phase.</span></li>
           <li><svg aria-hidden="true"><use href="#i-stamp"/></svg><span>The founding offer and the combo discount do not add up: the larger one applies.</span></li>

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -187,7 +188,54 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(data["content"]["growth"], 20)
         self.assertEqual(data["terms"]["combo_products"], ["content", "crm", "tripplanner"])
         self.assertEqual(set(data["text"]), {"founding_plans", "founding_not_on", "combo_products"})
+        self.assertEqual(data["plan_fees_mode"], "charge")
         self.assertNotIn("contact", data)
+
+    def test_plan_fees_mode_defaults_to_charge_and_is_checked(self) -> None:
+        """AA-1370: plan_fees_mode copies the CIS setting cis.billing.plan_fees_mode; absent = charge."""
+        self.assertEqual(build.load_pricing(self.pricing)["plan_fees_mode"], "charge")
+        self.write_pricing({**PRICING, "plan_fees_mode": "free"})
+        with self.assertRaisesRegex(build.BuildError, "plan_fees_mode must be one of charge, reference_only"):
+            build.load_pricing(self.pricing)
+
+    def test_plan_fees_blocks_follow_the_mode(self) -> None:
+        body = ("<h2><!-- plan-fees:charge -->Public prices<!-- /plan-fees -->"
+                "<!-- plan-fees:reference_only -->Reference prices<!-- /plan-fees --></h2><p>{{content.growth}} USD</p>")
+        self.page(body)
+        out = self.dir / "dist"
+        build.build(self.site, self.pricing, out)
+        self.assertEqual((out / "index.html").read_text(encoding="utf-8"), "<h2>Public prices</h2><p>20 USD</p>")
+        self.write_pricing({**PRICING, "plan_fees_mode": "reference_only"})
+        build.build(self.site, self.pricing, out)
+        self.assertEqual((out / "index.html").read_text(encoding="utf-8"), "<h2>Reference prices</h2><p>20 USD</p>")
+
+    def test_bad_plan_fees_blocks_fail(self) -> None:
+        self.page("<p><!-- plan-fees:free -->x<!-- /plan-fees --></p>")
+        with self.assertRaisesRegex(build.BuildError, "unknown plan-fees block 'free'"):
+            build.build(self.site, self.pricing, self.dir / "dist")
+        self.page("<p><!-- plan-fees:charge -->x</p>")
+        with self.assertRaisesRegex(build.BuildError, "unclosed or nested plan-fees block"):
+            build.build(self.site, self.pricing, self.dir / "dist")
+
+    def test_repo_site_labels_reference_prices_without_changing_them(self) -> None:
+        """The real price file is launch-free (reference_only): the page says reference prices and free at launch,
+        and every price is the same number as in charge mode."""
+        data = json.loads((ROOT / "content" / "pricing.json").read_text(encoding="utf-8"))
+        self.assertEqual(data["plan_fees_mode"], "reference_only")
+        pages = {}
+        for mode in build.PLAN_FEES_MODES:
+            self.write_pricing({**data, "plan_fees_mode": mode})
+            out = self.dir / mode
+            build.build(ROOT / "site", self.pricing, out)
+            pages[mode] = (out / "index.html").read_text(encoding="utf-8")
+        launch, charge = pages["reference_only"], pages["charge"]
+        self.assertIn("Reference prices, in USD", launch)
+        self.assertIn("Free at launch.", launch)
+        self.assertNotIn("Free at launch.", charge)
+        self.assertNotIn("plan-fees", launch + charge)
+        amounts = re.compile(r'<span class="amt">(\d+)</span>')
+        self.assertEqual(amounts.findall(launch), amounts.findall(charge))
+        self.assertEqual(amounts.findall(launch)[:1], [str(data["content"]["starter"])])
 
     def test_fonts_are_copied_from_the_packages(self) -> None:
         fonts = self.dir / "node_modules"
