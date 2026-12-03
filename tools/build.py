@@ -13,6 +13,12 @@ product keys). The page never names those plans or products itself: {{derived.fo
 {{derived.founding_not_on}} and {{derived.combo_products}} are written from the lists, so a change in the CIS admin is a
 change of this file only.
 
+Launch pricing (AA-1370): plan_fees_mode copies the CIS setting cis.billing.plan_fees_mode (charge | reference_only;
+absent = charge). Under reference_only the list prices are reference prices and the plan fees are free at launch. The
+page keeps both wordings as copy in the HTML, each between <!-- plan-fees:<mode> --> and <!-- /plan-fees -->; the build
+keeps the blocks of the file's mode and drops the others (an unknown mode or an unclosed block fails the build). The
+prices themselves never change with the mode.
+
 {{derived.pricing_json}} is the whole price file (numbers, the two lists and the derived plan / product wording) as
 HTML-escaped JSON for a data attribute: the page script (assets/js/site.js) reads every price and term from it, so the
 plan cards and the estimator never carry a number of their own.
@@ -49,6 +55,10 @@ PLACEHOLDER = re.compile(r"\{\{\s*([a-z0-9_.]+)\s*\}\}")
 HTML_SUFFIX = ".html"
 # Top-level pages that keep only their .html address (the root object and the edge's error page).
 NO_CLEAN_URL = ("index.html", "404.html")
+# AA-1370: the CIS setting cis.billing.plan_fees_mode, copied into content/pricing.json (absent = charge).
+PLAN_FEES_MODES = ("charge", "reference_only")
+PLAN_FEES_BLOCK = re.compile(r"<!-- plan-fees:([a-z_]+) -->(.*?)<!-- /plan-fees -->", re.S)
+PLAN_FEES_MARK = re.compile(r"<!-- /?plan-fees")
 
 
 # Display names of the CIS products and plans (CIS shared.plan, migration 355; plan_key = "<product>.<tier>").
@@ -123,6 +133,9 @@ def load_pricing(path: Path) -> dict:
                 continue
             if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
                 raise BuildError(f"{path}: {group}.{key} must be a whole positive number, got {value!r}")
+    mode = data.setdefault("plan_fees_mode", "charge")
+    if mode not in PLAN_FEES_MODES:
+        raise BuildError(f"{path}: plan_fees_mode must be one of {', '.join(PLAN_FEES_MODES)}, got {mode!r}")
     terms = data["terms"]
     _check_list(path, "founding_eligible_plans", terms.get("founding_eligible_plans"), _plan_entry_ok)
     _check_list(path, "combo_products", terms.get("combo_products"), lambda v: isinstance(v, str) and v in PRODUCTS)
@@ -186,7 +199,7 @@ def pricing_json(pricing: dict, derived: dict) -> str:
     Braces are written as character references too, so the output never holds "{{" or "}}" (the placeholder check
     reads the rendered page); the browser decodes them in getAttribute().
     """
-    data = {k: pricing[k] for k in ("currency", "content", "crm", "tripplanner", "terms")}
+    data = {k: pricing[k] for k in ("currency", "content", "crm", "tripplanner", "terms", "plan_fees_mode")}
     data["text"] = {k: derived[k] for k in ("founding_plans", "founding_not_on", "combo_products")}
     text = html.escape(json.dumps(data, separators=(",", ":"), sort_keys=True), quote=True)
     return text.replace("{", "&#123;").replace("}", "&#125;")
@@ -217,7 +230,22 @@ def lookup(ctx: dict, dotted: str):
     return node
 
 
+def plan_fees_blocks(text: str, mode: str, name: str = "<template>") -> str:
+    """Keep the <!-- plan-fees:<mode> --> blocks of ``mode`` (their content), drop the other modes' blocks."""
+
+    def keep(match: re.Match) -> str:
+        if match.group(1) not in PLAN_FEES_MODES:
+            raise BuildError(f"{name}: unknown plan-fees block {match.group(1)!r}")
+        return match.group(2) if match.group(1) == mode else ""
+
+    out = PLAN_FEES_BLOCK.sub(keep, text)
+    if PLAN_FEES_MARK.search(out):
+        raise BuildError(f"{name}: an unclosed or nested plan-fees block is left in the output")
+    return out
+
+
 def render(text: str, ctx: dict, name: str = "<template>") -> str:
+    text = plan_fees_blocks(text, ctx.get("plan_fees_mode", "charge"), name)
     missing: list[str] = []
 
     def sub(match: re.Match) -> str:

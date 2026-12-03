@@ -445,6 +445,10 @@ h1.intro .hl path{animation:draw 1.1s cubic-bezier(.6,.1,.3,1) 2.3s both}
 .billing button[aria-pressed="true"]{background:var(--aa-accent);color:var(--aa-on-accent)}
 .billing small{font:500 11.5px/1 var(--f-sans);margin-left:6px;text-transform:none;letter-spacing:0}
 .bill-note{font:400 13.5px/1.3 var(--f-sans);color:var(--aa-muted)}
+/* AA-1370 launch pricing: the "Free at launch" note above the plan cards (content/pricing.json plan_fees_mode). */
+.launch-note{margin:28px 0 0;padding:14px 18px;border:1.5px solid var(--aa-accent-border);border-radius:14px;background:var(--aa-accent-tint);color:var(--aa-ink);font-size:15.5px}
+.launch-note b{color:var(--aa-accent-deep)}
+.launch-note + .passes{margin-top:24px}
 .passes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px;margin:36px 0 0;list-style:none;padding:0}
 @media (max-width:1080px){.passes{grid-template-columns:minmax(0,1fr)}}
 .pass{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 190px;background:var(--aa-card);border:1px solid var(--aa-line);border-radius:20px;box-shadow:var(--aa-shadow-md);transition:transform .3s cubic-bezier(.3,1.4,.5,1)}

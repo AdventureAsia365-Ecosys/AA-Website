@@ -2,6 +2,8 @@
   "_about": "Launch price list shown on the site. Source: root repo ADR 0019, amendment S282 (tech lead decision): the prices an administrator keeps in the CIS admin (Tenants > Plans & add-ons) and the commercial terms on Platform > Settings (terms.founding_eligible_plans = cis.billing.founding_eligible_plans, terms.combo_products = cis.billing.combo_products, the same plan and product keys). This file is a reviewed snapshot of those values for the one-page site; the planned pricing page reads the public CIS plan endpoint at build time instead. Change a value here only after it changed in the CIS admin. USD only, prices exclude taxes.",
   "verified_against": "ADR 0019 amendment S282, root repo master 2026-11-29; list terms: CIS migration 436 setting defaults, CIS main 2026-11-29",
   "currency": "USD",
+  "_plan_fees_mode": "Launch pricing (AA-1370, business owner 02/12/2026): a copy of the CIS setting cis.billing.plan_fees_mode (Platform > Settings, billing). reference_only = the prices below are reference prices and plan fees are free at launch for every agency; charge = the prices are charged. The numbers do not change with it.",
+  "plan_fees_mode": "reference_only",
   "content": {
     "starter": 149,
     "growth": 349,

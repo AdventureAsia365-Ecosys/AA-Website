@@ -394,6 +394,9 @@ if (!reduce){
    Every price and term comes from the page itself: tools/build.py writes content/pricing.json (the reviewed snapshot of
    the CIS admin values) into #estimator[data-pricing]. Nothing here is a price, a percentage or a plan list. */
 var PRICING = JSON.parse($("#estimator").getAttribute("data-pricing"));
+/* AA-1370 launch pricing (plan_fees_mode, a copy of the CIS setting): the prices are reference prices and plan fees
+   are free at launch. The estimate stays the reference amount; only its labels and the explanation say so. */
+var LAUNCH_FREE = PRICING.plan_fees_mode === "reference_only";
 var T = PRICING.terms;
 /* Plan key of the CIS (shared.plan: "<product>.<tier>") -> its monthly list price in the price file. */
 function price(product, tier){
@@ -485,9 +488,10 @@ function renderEst(){
     li.appendChild(a); li.appendChild(b); ul.appendChild(li);
   });
   tick($("#e-total"), fmt(sub - disc));
-  $("#e-k").textContent = period === "year" ? "Estimate, per year" : "Estimate, per month";
-  $("#e-per").textContent = period === "year" ? "USD per year, excl. taxes" : "USD per month, excl. taxes";
-  $("#e-why").textContent = why;
+  var per = period === "year" ? "year" : "month";
+  $("#e-k").textContent = (LAUNCH_FREE ? "Reference estimate, per " : "Estimate, per ") + per;
+  $("#e-per").textContent = "USD per " + per + (LAUNCH_FREE ? " at reference prices" : "") + ", excl. taxes";
+  $("#e-why").textContent = LAUNCH_FREE ? "Free at launch: plan fees are free for every agency during launch pricing; these are reference prices. " + why : why;
   $("#e-seats").textContent = est.seats + " seats";
   $("#e-minus").disabled = est.crm === "none" || est.seats <= PRICING.crm.seats_min;
   $("#e-plus").disabled = est.crm === "none";

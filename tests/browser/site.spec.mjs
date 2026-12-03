@@ -107,6 +107,12 @@ for (const c of CASES) {
     const shown = total.toLocaleString("en-US", { minimumFractionDigits: total % 1 ? 2 : 0, maximumFractionDigits: 2 });
     await expect(page.locator("#e-total")).toHaveText(shown);
     await expect(page.locator("#pins svg")).toHaveCount(pricing.terms.founding_places);
+    // AA-1370 launch pricing: under reference_only the prices are labelled reference prices, free at launch; the
+    // numbers above are the same in both modes.
+    const launchFree = pricing.plan_fees_mode === "reference_only";
+    await expect(page.locator("#launchNote")).toHaveCount(launchFree ? 1 : 0);
+    await expect(page.locator("#pricingTitle")).toHaveText(launchFree ? "Reference prices, in USD" : "Public prices, in USD");
+    await expect(page.locator("#e-k")).toHaveText(launchFree ? "Reference estimate, per month" : "Estimate, per month");
 
     await useEverything(page, c.reducedMotion);
 
