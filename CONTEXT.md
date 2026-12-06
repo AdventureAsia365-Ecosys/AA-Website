@@ -28,7 +28,9 @@ Decisions this repo follows (tech lead, 27/11/2026, commercial advisory S295):
   export writes inline `<script>` tags, which the edge CSP `script-src 'self'` refuses); no server, no API call, no
   form post, no cookie, no browser storage, no tracker, no third-party origin (fonts are self-hosted from the pinned
   `@fontsource` packages). The Content-Security-Policy is set at the edge and allows the site's own files only; a
-  headless check (`tests/browser/`) runs the page under it in CI.
+  headless check (`tests/browser/`) runs the page under it in CI, and axe checks the six pages there (light and dark,
+  desktop and phone; a new serious or critical finding fails, the baseline only shrinks, AA-1385). Web Vitals stays
+  out: it would send data off the site.
 - **Clean addresses without an edge function.** A legal page is built twice, `privacy.html` and `privacy`; the deploy
   uploads the suffix-less copy with the HTML content type, so `/privacy` answers from the bucket (CloudFront has no
   function or Lambda@Edge on this site). A new top-level page gets the same treatment automatically.
@@ -39,7 +41,8 @@ Decisions this repo follows (tech lead, 27/11/2026, commercial advisory S295):
   them by `tools/build.py`. The launch-pricing wording is copy in the HTML between `<!-- plan-fees:<mode> -->` and
   `<!-- /plan-fees -->`; the build keeps the blocks of the file's `plan_fees_mode` (AA-1370). Slice 3 replaces the snapshot with a build-time read of a public, read-only CIS plan endpoint.
 - **Design system.** The UI kit token file of AA-CIS-App, copied byte for byte (root ADR 0016) and pinned in
-  `kit.lock.json`. The site defines no `--aa-*` value; its own variables are `--web-*`. Text and background pairs are
+  `kit.lock.json`, which also pins the kit's accessibility ratchet (`tools/kit/axe-gate.mjs`, a CI tool, never shipped
+  in `dist/`). The site defines no `--aa-*` value; its own variables are `--web-*`. Text and background pairs are
   the ones the kit's contrast test checks in both themes.
 - **Claims.** Nothing the commercial advisory forbids before it is true and approved: certification or compliance,
   SLA or uptime, penetration tests, customer logos, testimonials or counts, unshipped features (agency AA prices in

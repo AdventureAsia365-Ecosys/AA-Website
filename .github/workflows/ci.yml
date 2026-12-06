@@ -2,7 +2,7 @@ name: CI
 # The checks of every pull request and every push to main (also on the merge queue, if the tech lead turns it on):
 #   site   unit tests of the build and the site rules, the build itself (tools/build.py: placeholders filled from
 #          content/pricing.json, a typo fails), the site rules (tools/check_site.py: English only, noindex, no inline
-#          script or style, no third-party origin, USD only, none of the forbidden claims, the kit token copy matches
+#          script or style, no third-party origin, USD only, none of the forbidden claims, every kit copy matches
 #          kit.lock.json, the real logo file, no browser storage or network call in the scripts, no missing file), and
 #          html-validate (pinned in package.json / package-lock.json, recommended rules) on the built pages. The build
 #          copies the self-hosted fonts from the pinned @fontsource packages, so `npm ci` runs first.
@@ -10,6 +10,10 @@ name: CI
 #          Content-Security-Policy (tests/browser/edge-headers.json, a copy of the Infra response headers policy):
 #          fails on any CSP violation, console error, failed request or browser storage write, in light and dark, on a
 #          phone and a desktop, with and without reduced motion, after every interactive part has been used once.
+#          Then accessibility (AA-1385, the site's part of AA-1201): axe (@axe-core/playwright, pinned) on the six pages,
+#          light and dark, phone and desktop (tests/browser/axe.spec.mjs); the UI kit ratchet (tools/kit/axe-gate.mjs, a
+#          byte copy pinned in kit.lock.json) fails on a serious or critical finding that tests/browser/axe-baseline.json
+#          does not hold, and on a pull request the baseline may only shrink against the base branch's file.
 #   lean   the lean repo guard (tools/repo/lean_guard.py, a byte copy of the AA-Ecosys root copy): no raster image over
 #          500 KiB, no build zip, no executable, no file over 5 MiB among the files a change adds.
 # The secret scan has its own workflows (secret-scan.yml on pull requests, secret-scan-history.yml nightly).
@@ -101,6 +105,34 @@ jobs:
 
       - name: Headless check under the production CSP
         run: npx --no-install playwright test
+
+      # AA-1385: the axe records of the run above (test-results/a11y, one per page and variant) against the baseline.
+      # --strict: a page the baseline does not list fails on its first finding too. Runs after a failed headless check
+      # as well, so the job summary still shows the accessibility report.
+      - name: Accessibility gate (axe)
+        if: ${{ !cancelled() }}
+        run: node tools/kit/axe-gate.mjs check --baseline tests/browser/axe-baseline.json --results test-results/a11y --summary "$GITHUB_STEP_SUMMARY" --strict
+
+      # The baseline only shrinks: a page of the base file (the pull request's base, the merge queue's base, or the commit
+      # before a push) gains no finding; a page new in this change may seed its baseline once (the kit rule, as in the
+      # other five apps).
+      - name: Accessibility baseline only shrinks (axe)
+        if: ${{ !cancelled() }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+        run: |
+          case "$BASE_SHA" in
+            ""|0000000000000000000000000000000000000000)
+              echo "::notice::No base commit for this event: accessibility baseline check skipped."
+              exit 0 ;;
+          esac
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          BASE_FILE="$RUNNER_TEMP/base-axe-baseline.json"
+          if ! git show "$BASE_SHA:tests/browser/axe-baseline.json" > "$BASE_FILE" 2>/dev/null; then
+            echo "::notice::The base commit has no tests/browser/axe-baseline.json (this change creates it): check skipped."
+            exit 0
+          fi
+          node tools/kit/axe-gate.mjs shrink "$BASE_FILE" tests/browser/axe-baseline.json
 
   lean:
     name: lean repo guard

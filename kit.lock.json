@@ -1,9 +1,19 @@
 {
-  "_about": "Provenance of the UI kit token file this site uses. site/assets/kit/tokens.css is a byte copy of AA-CIS-App frontend/app/_kit/core/tokens.css at the commit below (root ADR 0016: one design system, guarded copies). tools/check_site.py fails when the copy's SHA-256 differs from this lock. To update: copy the file from a newer AA-CIS-App main commit, then set ref and file_sha256 here in the same PR.",
+  "_about": "Provenance of the UI kit files this repo uses (root ADR 0016: one design system, guarded copies). Each entry of files is a byte copy of an AA-CIS-App frontend/app/_kit/core file at the commit in its ref. tools/check_site.py fails when a copy's SHA-256 differs from its entry. To update a file: copy it from a newer AA-CIS-App main commit, then set that entry's ref and file_sha256 here in the same PR. Never edit a copy here.",
   "source_repo": "AdventureAsia365-Ecosys/AA-CIS-App",
-  "source_path": "frontend/app/_kit/core/tokens.css",
-  "ref": "380515a8d60b4350328356dd988109ba75005f7e",
-  "profile": "tokens (tokens.css only)",
-  "dest": "site/assets/kit/tokens.css",
-  "file_sha256": "17f8bc6cf10dd0e6586510fc5b4c75476d76e047c9b0d1fc7bc08dc9bcf52899"
+  "profile": "tokens (tokens.css) + the accessibility ratchet (axe-gate.mjs)",
+  "files": [
+    {
+      "source_path": "frontend/app/_kit/core/tokens.css",
+      "ref": "380515a8d60b4350328356dd988109ba75005f7e",
+      "dest": "site/assets/kit/tokens.css",
+      "file_sha256": "17f8bc6cf10dd0e6586510fc5b4c75476d76e047c9b0d1fc7bc08dc9bcf52899"
+    },
+    {
+      "source_path": "frontend/app/_kit/core/axe-gate.mjs",
+      "ref": "e9a49e8b4fd7a3bece35771f3f70339ed9955155",
+      "dest": "tools/kit/axe-gate.mjs",
+      "file_sha256": "03254b4ad47465803085c8b63db5c884c1bfe1cef23c16d7ebb6878396d9a1ee"
+    }
+  ]
 }

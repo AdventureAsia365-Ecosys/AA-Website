@@ -1,0 +1,46 @@
+{
+  "_about": "Known serious/critical axe findings per page of the UI smoke. Only shrinks: fix a finding, then run `node <kit core>/axe-gate.mjs update --baseline <this file> --results <a11y records>`. Never add an entry by hand.",
+  "version": 2,
+  "impacts": [
+    "serious",
+    "critical"
+  ],
+  "pages": {
+    "/ [desktop dark]": [],
+    "/ [desktop light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "61aa0d74eab20b5c",
+        "selector": ".off"
+      }
+    ],
+    "/ [phone dark]": [],
+    "/ [phone light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "61aa0d74eab20b5c",
+        "selector": ".off"
+      }
+    ],
+    "/404.html [desktop dark]": [],
+    "/404.html [desktop light]": [],
+    "/404.html [phone dark]": [],
+    "/404.html [phone light]": [],
+    "/cookies [desktop dark]": [],
+    "/cookies [desktop light]": [],
+    "/cookies [phone dark]": [],
+    "/cookies [phone light]": [],
+    "/privacy [desktop dark]": [],
+    "/privacy [desktop light]": [],
+    "/privacy [phone dark]": [],
+    "/privacy [phone light]": [],
+    "/security [desktop dark]": [],
+    "/security [desktop light]": [],
+    "/security [phone dark]": [],
+    "/security [phone light]": [],
+    "/terms [desktop dark]": [],
+    "/terms [desktop light]": [],
+    "/terms [phone dark]": [],
+    "/terms [phone light]": []
+  }
+}

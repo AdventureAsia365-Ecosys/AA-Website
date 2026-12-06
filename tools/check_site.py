@@ -33,7 +33,8 @@ Scripts (every *.js of the output):
   security-txt  /.well-known/security.txt (when present) names mailto:<the contact address> and an Expires date that
                 has not passed (RFC 9116: an expired file is ignored by reporters)
 Repo:
-  kit-lock      site/assets/kit/tokens.css matches the SHA-256 in kit.lock.json
+  kit-lock      every kit file kit.lock.json pins (site/assets/kit/tokens.css, required, and tools/kit/axe-gate.mjs)
+                matches its SHA-256, with a full AA-CIS-App commit as its ref
 
 Exit 0 clean, 1 at least one finding (one line each), 2 usage error. Stdlib only.
 Usage: python3 tools/check_site.py [dist] [--repo .] [--pricing content/pricing.json]
@@ -278,20 +279,24 @@ def check_css(path: Path, text: str, dist: Path | None = None) -> list[str]:
     return out
 
 
-def check_kit_lock(repo: Path) -> list[str]:
-    lock_path = repo / "kit.lock.json"
-    try:
-        lock = json.loads(lock_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        return [f"{lock_path}: kit-lock: unreadable ({exc})"]
+KIT_SOURCE_DIR = "frontend/app/_kit/core/"
+
+
+def _check_kit_entry(repo: Path, lock_path: Path, i: int, entry: object) -> list[str]:
+    """One pinned file of kit.lock.json: its fields, its AA-CIS-App commit, and the copy's SHA-256."""
+    if not isinstance(entry, dict):
+        return [f"{lock_path}: kit-lock: files[{i}] must be an object"]
     out: list[str] = []
-    rel = str(lock.get("dest", ""))
-    want = str(lock.get("file_sha256", ""))
+    rel = str(entry.get("dest", ""))
+    want = str(entry.get("file_sha256", ""))
+    label = rel or f"files[{i}]"
     if not rel or not re.fullmatch(r"[0-9a-f]{64}", want):
-        out.append(f"{lock_path}: kit-lock: dest and file_sha256 (64 hex) are required")
-        return out
-    if not re.fullmatch(r"[0-9a-f]{40}", str(lock.get("ref", ""))):
-        out.append(f"{lock_path}: kit-lock: ref must be a full AA-CIS-App commit SHA")
+        return [f"{lock_path}: kit-lock: {label}: dest and file_sha256 (64 hex) are required"]
+    src = str(entry.get("source_path", ""))
+    if not src.startswith(KIT_SOURCE_DIR) or Path(src).name != Path(rel).name:
+        out.append(f"{lock_path}: kit-lock: {label}: source_path must be {KIT_SOURCE_DIR}{Path(rel).name}")
+    if not re.fullmatch(r"[0-9a-f]{40}", str(entry.get("ref", ""))):
+        out.append(f"{lock_path}: kit-lock: {label}: ref must be a full AA-CIS-App commit SHA")
     f = repo / rel
     if not f.is_file():
         out.append(f"{lock_path}: kit-lock: {rel} is missing")
@@ -299,6 +304,27 @@ def check_kit_lock(repo: Path) -> list[str]:
     got = hashlib.sha256(f.read_bytes()).hexdigest()
     if got != want:
         out.append(f"{rel}: kit-lock: SHA-256 {got} differs from kit.lock.json (edit the kit in AA-CIS-App, then copy)")
+    return out
+
+
+def check_kit_lock(repo: Path) -> list[str]:
+    """Every file kit.lock.json pins (the token copy is required) matches its SHA-256."""
+    lock_path = repo / "kit.lock.json"
+    try:
+        lock = json.loads(lock_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return [f"{lock_path}: kit-lock: unreadable ({exc})"]
+    files = lock.get("files") if isinstance(lock, dict) else None
+    if not isinstance(files, list) or not files:
+        return [f"{lock_path}: kit-lock: files (the list of pinned kit files) is required"]
+    out: list[str] = []
+    dests = [str(e.get("dest", "")) for e in files if isinstance(e, dict)]
+    for dup in sorted({d for d in dests if d and dests.count(d) > 1}):
+        out.append(f"{lock_path}: kit-lock: {dup} is pinned twice")
+    if f"site/{KIT_COPY.as_posix()}" not in dests:
+        out.append(f"{lock_path}: kit-lock: site/{KIT_COPY.as_posix()} (the token copy) must be pinned")
+    for i, entry in enumerate(files):
+        out += _check_kit_entry(repo, lock_path, i, entry)
     return out
 
 
