@@ -7,21 +7,9 @@
   ],
   "pages": {
     "/ [desktop dark]": [],
-    "/ [desktop light]": [
-      {
-        "rule": "color-contrast",
-        "hash": "61aa0d74eab20b5c",
-        "selector": ".off"
-      }
-    ],
+    "/ [desktop light]": [],
     "/ [phone dark]": [],
-    "/ [phone light]": [
-      {
-        "rule": "color-contrast",
-        "hash": "61aa0d74eab20b5c",
-        "selector": ".off"
-      }
-    ],
+    "/ [phone light]": [],
     "/404.html [desktop dark]": [],
     "/404.html [desktop light]": [],
     "/404.html [phone dark]": [],

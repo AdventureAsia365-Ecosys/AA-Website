@@ -427,7 +427,7 @@ h1.intro .hl path{animation:draw 1.1s cubic-bezier(.6,.1,.3,1) 2.3s both}
 .data-switch{display:grid;grid-template-columns:1fr 1fr;background:color-mix(in srgb,var(--web-band-ink) 12%,var(--web-band));border-radius:999px;padding:3px;gap:3px}
 .data-switch span{text-align:center;padding:5px 4px;border-radius:999px}
 .data-switch .on{background:var(--web-band-ink);color:var(--web-band);font-weight:600}
-.data-switch .off{color:var(--web-band-muted);display:inline-flex;align-items:center;justify-content:center;gap:4px}
+.data-switch .off{color:color-mix(in srgb,var(--web-band-ink) 82%,var(--web-band));display:inline-flex;align-items:center;justify-content:center;gap:4px}
 .pilot-note{display:block;margin-top:10px;font-size:13.5px;color:var(--web-band-muted);border-left:2px solid var(--aa-accent);padding-left:10px}
 @media (min-width:960px){
   .route-steps{grid-template-columns:repeat(4,minmax(0,1fr));gap:20px}
