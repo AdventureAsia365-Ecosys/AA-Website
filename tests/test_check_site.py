@@ -232,25 +232,55 @@ class KitLockTest(unittest.TestCase):
         kit = self.repo / "site" / "assets" / "kit"
         kit.mkdir(parents=True)
         (kit / "tokens.css").write_text(":root{--aa-ink:#111}", encoding="utf-8")
+        tools = self.repo / "tools" / "kit"
+        tools.mkdir(parents=True)
+        (tools / "axe-gate.mjs").write_text("export const AXE_TAGS = [];\n", encoding="utf-8")
         self.sha = hashlib.sha256((kit / "tokens.css").read_bytes()).hexdigest()
+        self.axe_sha = hashlib.sha256((tools / "axe-gate.mjs").read_bytes()).hexdigest()
 
     def tearDown(self) -> None:
         self.tmp.cleanup()
 
-    def lock(self, **over) -> None:
-        data = {"ref": "a" * 40, "dest": "site/assets/kit/tokens.css", "file_sha256": self.sha}
-        data.update(over)
-        (self.repo / "kit.lock.json").write_text(json.dumps(data), encoding="utf-8")
+    def entries(self) -> list[dict]:
+        return [
+            {"source_path": "frontend/app/_kit/core/tokens.css", "ref": "a" * 40,
+             "dest": "site/assets/kit/tokens.css", "file_sha256": self.sha},
+            {"source_path": "frontend/app/_kit/core/axe-gate.mjs", "ref": "b" * 40,
+             "dest": "tools/kit/axe-gate.mjs", "file_sha256": self.axe_sha},
+        ]
+
+    def lock(self, files=None, **over) -> None:
+        files = self.entries() if files is None else files
+        if over:
+            files[0].update(over)
+        (self.repo / "kit.lock.json").write_text(json.dumps({"files": files}), encoding="utf-8")
 
     def test_matching_lock(self) -> None:
         self.lock()
         self.assertEqual(check_site.check_kit_lock(self.repo), [])
+
+    def test_repo_lock_pins_both_kit_files(self) -> None:
+        self.assertEqual(check_site.check_kit_lock(ROOT), [])
+        lock = json.loads((ROOT / "kit.lock.json").read_text(encoding="utf-8"))
+        self.assertEqual(sorted(e["dest"] for e in lock["files"]), ["site/assets/kit/tokens.css", "tools/kit/axe-gate.mjs"])
 
     def test_edited_copy_refused(self) -> None:
         self.lock()
         (self.repo / "site" / "assets" / "kit" / "tokens.css").write_text(":root{--aa-ink:#222}", encoding="utf-8")
         out = check_site.check_kit_lock(self.repo)
         self.assertTrue(any("differs" in f for f in out), out)
+
+    def test_edited_axe_gate_copy_refused(self) -> None:
+        self.lock()
+        (self.repo / "tools" / "kit" / "axe-gate.mjs").write_text("export const AXE_TAGS = ['x'];\n", encoding="utf-8")
+        out = check_site.check_kit_lock(self.repo)
+        self.assertTrue(any(f.startswith("tools/kit/axe-gate.mjs:") and "differs" in f for f in out), out)
+
+    def test_missing_pinned_file_refused(self) -> None:
+        self.lock()
+        (self.repo / "tools" / "kit" / "axe-gate.mjs").unlink()
+        out = check_site.check_kit_lock(self.repo)
+        self.assertTrue(any("tools/kit/axe-gate.mjs is missing" in f for f in out), out)
 
     def test_missing_hash_refused(self) -> None:
         self.lock(file_sha256="")
@@ -259,6 +289,23 @@ class KitLockTest(unittest.TestCase):
     def test_short_ref_refused(self) -> None:
         self.lock(ref="main")
         self.assertTrue(any("ref must be" in f for f in check_site.check_kit_lock(self.repo)))
+
+    def test_source_outside_the_kit_core_refused(self) -> None:
+        self.lock(source_path="frontend/app/styles/tokens.css")
+        self.assertTrue(any("source_path must be" in f for f in check_site.check_kit_lock(self.repo)))
+
+    def test_token_copy_must_be_pinned(self) -> None:
+        self.lock(files=self.entries()[1:])
+        self.assertTrue(any("token copy" in f for f in check_site.check_kit_lock(self.repo)))
+
+    def test_file_pinned_twice_refused(self) -> None:
+        files = self.entries()
+        self.lock(files=files + [dict(files[1])])
+        self.assertTrue(any("pinned twice" in f for f in check_site.check_kit_lock(self.repo)))
+
+    def test_lock_without_files_refused(self) -> None:
+        (self.repo / "kit.lock.json").write_text(json.dumps({"dest": "site/assets/kit/tokens.css"}), encoding="utf-8")
+        self.assertTrue(any("files" in f for f in check_site.check_kit_lock(self.repo)))
 
 
 class LogoFileTest(unittest.TestCase):

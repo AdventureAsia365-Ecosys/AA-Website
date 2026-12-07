@@ -25,10 +25,11 @@ the official domain (see [CONTEXT.md](CONTEXT.md)).
 | `site/assets/img/adventure-asia-logo.png` | The Adventure Asia logo, the same file as the CIS, Booking and Partner apps. |
 | `content/pricing.json` | Prices, commercial terms and the contact address: a reviewed snapshot of what the administrator keeps in the CIS admin. USD only. Two terms are lists (the founding-offer plans and the combo products, same keys as the CIS settings); the page text naming those plans and products is written from them. |
 | `tools/build.py` | Builds `dist/`: copies `site/`, fills the placeholders and copies the fonts from `node_modules` (`npm ci` first). Fails on an unknown placeholder, a bad price, a list term naming an unknown plan or product, or a missing font. |
-| `tools/check_site.py` | Site rules on `dist/`: English only, noindex, footer links to the four legal pages, a clean-address copy of each legal page, a valid security.txt, no inline script or style, no third-party origin, USD only, no forbidden claim, the real logo next to "Partner", no missing file, no browser storage / network call / eval / inline style in the scripts, kit copy matches the lock. |
+| `tools/check_site.py` | Site rules on `dist/`: English only, noindex, footer links to the four legal pages, a clean-address copy of each legal page, a valid security.txt, no inline script or style, no third-party origin, USD only, no forbidden claim, the real logo next to "Partner", no missing file, no browser storage / network call / eval / inline style in the scripts, every kit copy matches the lock. |
+| `tools/kit/axe-gate.mjs` | Byte copy of the AA-CIS-App UI kit accessibility ratchet (`frontend/app/_kit/core/axe-gate.mjs`), pinned in `kit.lock.json` like the token file. Never edit it here. Not part of the site (`dist/` is built from `site/` only). |
 | `tools/repo/lean_guard.py` | Lean repo guard, a byte copy of the AA-Ecosys root copy. |
 | `tests/` | Unit tests of the two tools and the workflow rules (stdlib `unittest`). |
-| `tests/browser/` | Headless check (Playwright): `serve.mjs` serves `dist/` with the edge headers (`edge-headers.json`, a copy of the Infra CSP), `site.spec.mjs` fails on any CSP violation or console error. |
+| `tests/browser/` | Headless check (Playwright): `serve.mjs` serves `dist/` with the edge headers (`edge-headers.json`, a copy of the Infra CSP), `site.spec.mjs` fails on any CSP violation or console error. `axe.spec.mjs` runs axe (WCAG 2.x A + AA, the kit's options) on the six pages (home, the four legal pages, the 404 page), light and dark, desktop and phone, and writes one record per page and variant to `test-results/a11y/`; `axe-baseline.json` holds the known serious / critical findings and only shrinks. |
 
 ## Run locally
 
@@ -40,7 +41,8 @@ python3 -B -m unittest discover -s tests          # unit tests
 python3 -B tools/build.py                         # writes dist/ (fonts from node_modules)
 python3 -B tools/check_site.py                    # site rules on dist/
 npx html-validate "dist/**/*.html"                # HTML validation
-npx playwright install chromium && npx playwright test   # headless check under the production CSP
+npx playwright install chromium && npx playwright test   # headless check under the production CSP, plus the axe records
+node tools/kit/axe-gate.mjs check --baseline tests/browser/axe-baseline.json --results test-results/a11y --strict   # accessibility gate
 node tests/browser/serve.mjs                      # open http://127.0.0.1:4178 with the edge headers
 ```
 
@@ -52,13 +54,18 @@ node tests/browser/serve.mjs                      # open http://127.0.0.1:4178 w
 - **Prices and terms**: change them in the CIS admin first (Tenants > Plans & add-ons, Platform > Settings), then
   the same value in `content/pricing.json` in a pull request. USD only.
 - **Colours and type**: from the kit tokens. A new token is a change to the kit in AA-CIS-App; then copy the file
-  here and update `kit.lock.json` (ref and SHA-256) in the same pull request.
+  here and update its `kit.lock.json` entry (ref and SHA-256) in the same pull request. The same for
+  `tools/kit/axe-gate.mjs`.
+- **Accessibility**: a new serious or critical axe finding fails CI. Fix it; never add it to
+  `tests/browser/axe-baseline.json` by hand. After a fix, prune the baseline from a fresh run:
+  `npx playwright test && node tools/kit/axe-gate.mjs update --baseline tests/browser/axe-baseline.json --results test-results/a11y`.
+  A new page seeds its entries the same way, once.
 
 ## CI and deploy
 
 | Workflow | When | What |
 |---|---|---|
-| `ci.yml` | every pull request, push to main | unit tests, build, site rules, html-validate; headless check under the production CSP; lean repo guard |
+| `ci.yml` | every pull request, push to main | unit tests, build, site rules, html-validate; headless check under the production CSP; accessibility gate (axe records against `tests/browser/axe-baseline.json`, `--strict`) and the shrink-only baseline check against the base commit; lean repo guard |
 | `secret-scan.yml` | every pull request | gitleaks on the lines a pull request adds and on its squash preview |
 | `secret-scan-history.yml` | nightly, push to main | gitleaks on every commit of every branch and pull request head |
 | `pr-title.yml` | every pull request | conventional title, Linear ids only on the `Refs` line |

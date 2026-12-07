@@ -89,5 +89,29 @@ class DeployLegalPagesTest(unittest.TestCase):
         self.assertIn("for legal in privacy terms cookies security; do", text)
 
 
+class AccessibilityGateTest(unittest.TestCase):
+    def test_browser_job_gates_axe_and_ratchets_the_baseline(self) -> None:
+        """AA-1385: after the headless run, CI compares the axe records with the baseline through the kit copy
+        (--strict, so an unseeded page fails too), and the baseline may only shrink against the base commit's file."""
+        text = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
+        job = re.split(r"(?m)^  browser:\n", text)[1].split("\n  lean:\n")[0]
+        run_at = job.find("playwright test")
+        check = re.search(
+            r"node tools/kit/axe-gate\.mjs check --baseline tests/browser/axe-baseline\.json --results test-results/a11y"
+            r" --summary \"\$GITHUB_STEP_SUMMARY\" --strict",
+            job,
+        )
+        self.assertIsNotNone(check, "the browser job runs the axe gate with --strict")
+        self.assertTrue(0 <= run_at < check.start(), "the gate reads the records the headless run writes")
+        self.assertIn('git show "$BASE_SHA:tests/browser/axe-baseline.json"', job)
+        self.assertIn('node tools/kit/axe-gate.mjs shrink "$BASE_FILE" tests/browser/axe-baseline.json', job)
+
+    def test_axe_spec_writes_where_the_gate_reads(self) -> None:
+        spec = (ROOT / "tests" / "browser" / "axe.spec.mjs").read_text(encoding="utf-8")
+        self.assertIn('"test-results/a11y"', spec)
+        self.assertIn('from "../../tools/kit/axe-gate.mjs"', spec)
+        self.assertIn(".options(axeRunOptions())", spec)
+
+
 if __name__ == "__main__":
     unittest.main()
