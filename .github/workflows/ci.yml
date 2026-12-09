@@ -17,7 +17,9 @@ name: CI
 #   lean   the lean repo guard (tools/repo/lean_guard.py, a byte copy of the AA-Ecosys root copy): no raster image over
 #          500 KiB, no build zip, no executable, no file over 5 MiB among the files a change adds.
 # The secret scan has its own workflows (secret-scan.yml on pull requests, secret-scan-history.yml nightly).
-# Free: public repo, no secret, no AWS, read-only token. Required checks are the tech lead's branch-protection call.
+# Free: public repo, no secret, no AWS, read-only token. GitHub requires no check (tech lead S295 Q6: no ruleset with
+# required checks); scripts/pre-push.sh runs the same commands before a push (AA-1271). The required-checks list,
+# for the day Q6 is reversed, is in the README (Merge controls): rename a job here and update it there.
 on:
   pull_request:
   push:

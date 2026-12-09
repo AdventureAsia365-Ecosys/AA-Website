@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Git pre-push hook (AA-1271): runs this repo's CI checks locally before a push, fast mode by default.
+# Installed by scripts/install-hooks.sh (git config core.hooksPath .githooks). Full mode (adds the headless browser
+# check): AA_PREPUSH=full git push. Bypass one push: git push --no-verify.
+set -euo pipefail
+root=$(git rev-parse --show-toplevel)
+# S272: git exports GIT_DIR (and in some setups GIT_WORK_TREE / GIT_INDEX_FILE) to hooks. A test that creates a
+# temporary repo would inherit them and rewrite THIS repo. Run the checks from the top level with none of them set.
+cd "$root"
+unset $(git rev-parse --local-env-vars)
+# AA-1024 l22: a push in the middle of a rebase sends only the commits replayed so far (lesson S257).
+for state in rebase-merge rebase-apply; do
+  d="$(git rev-parse --path-format=absolute --git-path "$state")"
+  if [[ -e "$d" ]]; then
+    echo "pre-push: a rebase is in progress ($d): finish it (git rebase --continue or --abort), then push" >&2
+    exit 1
+  fi
+done
+# This hook and the script ship in the same commit, so a missing script means it was deleted: block, do not skip.
+[ -f "$root/scripts/pre-push.sh" ] || {
+  echo "pre-push hook: $root/scripts/pre-push.sh missing; restore it or run git config --unset core.hooksPath. Bypass once: git push --no-verify" >&2
+  exit 1
+}
+# Through bash, so a lost exec bit (core.fileMode=false) does not matter. The checks read HEAD and the working tree.
+exec bash "$root/scripts/pre-push.sh" --hook "$@"
