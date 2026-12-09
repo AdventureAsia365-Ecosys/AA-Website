@@ -28,7 +28,8 @@ the official domain (see [CONTEXT.md](CONTEXT.md)).
 | `tools/check_site.py` | Site rules on `dist/`: English only, noindex, footer links to the four legal pages, a clean-address copy of each legal page, a valid security.txt, no inline script or style, no third-party origin, USD only, no forbidden claim, the real logo next to "Partner", no missing file, no browser storage / network call / eval / inline style in the scripts, every kit copy matches the lock. |
 | `tools/kit/axe-gate.mjs` | Byte copy of the AA-CIS-App UI kit accessibility ratchet (`frontend/app/_kit/core/axe-gate.mjs`), pinned in `kit.lock.json` like the token file. Never edit it here. Not part of the site (`dist/` is built from `site/` only). |
 | `tools/repo/lean_guard.py` | Lean repo guard, a byte copy of the AA-Ecosys root copy. |
-| `tests/` | Unit tests of the two tools and the workflow rules (stdlib `unittest`). |
+| `scripts/pre-push.sh`, `.githooks/pre-push`, `scripts/install-hooks.sh` | The pre-push hook: the CI commands run locally before a push (see Merge controls). |
+| `tests/` | Unit tests of the two tools, the workflow rules and the pre-push hook (stdlib `unittest`). |
 | `tests/browser/` | Headless check (Playwright): `serve.mjs` serves `dist/` with the edge headers (`edge-headers.json`, a copy of the Infra CSP), `site.spec.mjs` fails on any CSP violation or console error. `axe.spec.mjs` runs axe (WCAG 2.x A + AA, the kit's options) on the six pages (home, the four legal pages, the 404 page), light and dark, desktop and phone, and writes one record per page and variant to `test-results/a11y/`; `axe-baseline.json` holds the known serious / critical findings and only shrinks. |
 
 ## Run locally
@@ -79,3 +80,20 @@ role `aa-website-dev-deploy`; its ARN, the bucket and the distribution id are se
 
 Commits and pull requests follow the AA_Ecosys rules: `feat|fix|chore|docs: description`, a `Refs AA-<n>` line,
 never a closing keyword.
+
+## Merge controls
+
+The tech lead's S295 decision (Q6, 27/11/2026) rejected GitHub rulesets with required checks or required approvals.
+This repo therefore guards `main` like this (AA-1271):
+
+- **Pre-push hook.** Run `scripts/install-hooks.sh` once per clone: every `git push` then runs `scripts/pre-push.sh`
+  (unit tests, build, site rules, html-validate, lean repo guard, gitleaks on the pushed commits). `AA_PREPUSH=full
+  git push` adds the headless browser check and the accessibility gate. `scripts/pre-push.sh --plan` lists the
+  checks without running them. Bypass once: `git push --no-verify`.
+- **Squash merge only** (repository setting): a pull request lands as one commit whose subject is the checked PR title.
+- **Every CI check runs on every pull request and push**, but GitHub requires none. If the tech lead reverses Q6, the
+  required checks are: `site (build, rules, html-validate)`, `browser (headless check under the production CSP)`,
+  `lean repo guard`, `gitleaks`, `PR title`. Keep this list in step with the job names in `.github/workflows/`.
+- Outside this repo, the AA-Ecosys root tools watch it like the other app repos: Delivery metrics
+  (`tools/delivery/apps.json`), scheduled guard runs (`tools/github/guard_runs.py`) and CI hygiene
+  (`tools/github/ci_hygiene.py`).
