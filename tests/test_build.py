@@ -116,6 +116,42 @@ class BuildTest(unittest.TestCase):
                 with self.assertRaisesRegex(build.BuildError, "crm.seats_max"):
                     build.load_pricing(self.pricing)
 
+    def test_seats_min_line_shows_only_above_one(self) -> None:
+        """AA-1371: one user is no minimum, so the page never says "at least 1 users"."""
+        self.page("<p>4 USD per user a month<!-- seats-min -->, at least {{crm.seats_min}} users<!-- /seats-min --></p>")
+        out = self.dir / "dist"
+        for least, text in ((1, "4 USD per user a month"), (2, "4 USD per user a month, at least 2 users")):
+            with self.subTest(seats_min=least):
+                self.write_pricing({**PRICING, "crm": {**PRICING["crm"], "seats_min": least}})
+                build.build(self.site, self.pricing, out)
+                self.assertEqual((out / "index.html").read_text(encoding="utf-8"), f"<p>{text}</p>")
+
+    def test_missing_seats_min_or_bad_block_fails(self) -> None:
+        self.write_pricing({**PRICING, "crm": {k: v for k, v in PRICING["crm"].items() if k != "seats_min"}})
+        with self.assertRaisesRegex(build.BuildError, "crm.seats_min must be set"):
+            build.load_pricing(self.pricing)
+        self.write_pricing(PRICING)
+        self.page("<p><!-- seats-min -->x</p>")
+        with self.assertRaisesRegex(build.BuildError, "seats-min block"):
+            build.build(self.site, self.pricing, self.dir / "dist")
+
+    def test_repo_site_prices_the_crm_per_user(self) -> None:
+        """AA-1371: the real site is priced per user from 1 user; no page speaks of seats or of a minimum."""
+        data = json.loads((ROOT / "content" / "pricing.json").read_text(encoding="utf-8"))
+        self.assertEqual(data["crm"]["seats_min"], 1)
+        out = self.dir / "real"
+        build.build(ROOT / "site", ROOT / "content" / "pricing.json", out)
+        page = (out / "index.html").read_text(encoding="utf-8")
+        self.assertIn(f'<b>{data["crm"]["core_per_seat"]} USD</b> per user a month</p>', page)
+        self.assertIn('min="1" max="500" step="1" value="1"', page)
+        for path in sorted(out.glob("*.html")):
+            with self.subTest(page=path.name):
+                # Visible text and labels only: tags go, except the words of aria-label.
+                html = path.read_text(encoding="utf-8")
+                words = re.sub(r"<[^>]+>", " ", html) + " ".join(re.findall(r'aria-label="([^"]*)"', html))
+                self.assertNotRegex(words, r"(?i)\bseats?\b")
+                self.assertNotRegex(words, r"(?i)at least \S+ (seat|user)")
+
     def with_reply(self, days: object) -> None:
         self.write_pricing({**PRICING, "contact": {**PRICING["contact"], "reply_within_days": days}})
 

@@ -100,7 +100,7 @@ for (const c of CASES) {
     await expect(page.locator(".mail-line .mail-addr")).toHaveText(pricing.contact.email);
     await expect(page.locator(".mail-line .copy-btn")).toBeVisible();
 
-    // Estimator default (Growth, Core at the minimum seats, Hosted): every combo product taken, so the combo discount.
+    // Estimator default (Growth, Core at the minimum users, Hosted): every combo product taken, so the combo discount.
     const sub = pricing.content.growth + pricing.crm.core_per_seat * pricing.crm.seats_min + pricing.tripplanner.hosted;
     const total = Math.round(sub * (100 - pricing.terms.combo_discount_pct)) / 100;
     // The page writes cents only when there are any, then always two digits (409.50, 520).
@@ -128,7 +128,7 @@ for (const c of CASES) {
   });
 }
 
-const CONTENT = "Content Studio, the base plan", CRM = "CRM, per seat", TP = "TripPlanner, per site";
+const CONTENT = "Content Studio, the base plan", CRM = "CRM, per user", TP = "TripPlanner, per site";
 const choice = (page, group, name) => page.getByRole("group", { name: group }).getByRole("radio", { name });
 /** The decoded parts of a mailto: link. */
 function mail(href) {
@@ -151,7 +151,7 @@ test("the estimate travels in the demo e-mail and can be copied as the same text
   await choice(page, CRM, /^Pro/).check();
   await choice(page, TP, "None").check();
   const seats = pricing.crm.seats_min + 4, m = pricing.terms.annual_months_paid;
-  await page.getByLabel("CRM seats").fill(String(seats));
+  await page.getByLabel("CRM users").fill(String(seats));
 
   const content = pricing.content.business * m, crm = pricing.crm.pro_per_seat * seats * m;
   const href = await book.getAttribute("href"), sent = mail(href);
@@ -161,7 +161,7 @@ test("the estimate travels in the demo e-mail and can be copied as the same text
   const lines = sent.body.split("\r\n");
   expect(lines).toContain(`Billing period: yearly (12 months for the price of ${m})`);
   expect(lines).toContain(`Content Studio Business: ${usd(content)} USD`);
-  expect(lines).toContain(`CRM Pro, ${seats} seats: ${usd(crm)} USD`);
+  expect(lines).toContain(`CRM Pro, ${seats} users: ${usd(crm)} USD`);
   expect(lines).toContain("Founding agency: no");
   expect(sent.body).not.toContain("TripPlanner");
   expect(lines.find((l) => l.startsWith("Estimated total:"))).toContain(`${usd(content + crm)} USD per year, excluding taxes`);
@@ -192,10 +192,10 @@ test("the configurator shows one price per plan, for the chosen billing period",
   await expect(page.locator("#estimator .unit").filter({ hasText: "a month" })).toHaveCount(0);
 });
 
-test("the seat field keeps to the limits of the price file, by keyboard only", async ({ page }) => {
+test("the user field keeps to the limits of the price file, by keyboard only", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
-  const field = page.getByLabel("CRM seats"), { seats_min: min, seats_max: max } = pricing.crm;
+  const field = page.getByLabel("CRM users"), { seats_min: min, seats_max: max } = pricing.crm;
   const line = page.locator("#e-lines li").nth(1);
   await choice(page, CRM, /^Core/).focus();
   await page.keyboard.press("ArrowRight");
@@ -207,7 +207,7 @@ test("the seat field keeps to the limits of the price file, by keyboard only", a
   await expect(field).toHaveAttribute("aria-invalid", "true");
   await page.keyboard.press("Tab");
   await expect(field).toHaveValue(String(max));
-  await expect(line).toContainText(`${max} seats`);
+  await expect(line).toContainText(`${max} users`);
   await expect(page.locator("#e-plus")).toBeDisabled();
   await field.fill("0");
   await field.blur();
@@ -218,6 +218,29 @@ test("the seat field keeps to the limits of the price file, by keyboard only", a
   await expect(page.locator("#e-minus")).toBeDisabled();
   await choice(page, CRM, "None").check();
   await expect(field).toBeDisabled();
+});
+
+test("the CRM is priced per user from 1 user, by keyboard at phone width", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const field = page.getByLabel("CRM users"), line = page.locator("#e-lines li").nth(1), core = pricing.crm.core_per_seat;
+  const message = async () => mail(await page.locator("#e-book").getAttribute("href")).body.split("\r\n");
+  await expect(field).toHaveValue("1");
+  await expect(line).toHaveText(`CRM Core, 1 user${usd(core)} USD`);
+  expect(await message()).toContain(`CRM Core, 1 user: ${usd(core)} USD`);
+  // Four times "One user more" with Enter: 5 users.
+  await page.getByRole("button", { name: "One user more" }).focus();
+  for (let i = 0; i < 4; i++) await page.keyboard.press("Enter");
+  await expect(field).toHaveValue("5");
+  await expect(line).toHaveText(`CRM Core, 5 users${usd(core * 5)} USD`);
+  expect(await message()).toContain(`CRM Core, 5 users: ${usd(core * 5)} USD`);
+  await expect(page.locator("#e-text")).toContainText("CRM Core, 5 users");
+  // The product panel and the whole page: per user, no minimum, no seats (hidden panels included).
+  await expect(page.locator("#pp-crm .plan-note")).toHaveText(`From ${core} USD per user a month`);
+  const text = await page.locator("main").evaluate((el) => el.textContent);
+  expect(text).not.toMatch(/\bseats?\b/i);
+  expect(text).not.toMatch(/at least \S+ (seat|user)/i);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
 test("missing page answers 404 with the site's page, under the CSP", async ({ page }) => {

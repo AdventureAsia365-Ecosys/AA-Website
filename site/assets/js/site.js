@@ -415,7 +415,8 @@ var SEATS_MIN = PRICING.crm.seats_min, SEATS_MAX = PRICING.crm.seats_max, seatsI
 /* The radio groups are the state: a browser that restores them on reload restores the estimate too. */
 function pick(name){ return $("#estimator input[name='" + name + "']:checked").value; }
 function cap(s){ return s.charAt(0).toUpperCase() + s.slice(1); }
-function seatCount(n){ return n + (n === 1 ? " seat" : " seats"); }
+/* A seat of the price file is one user: the page says "user" everywhere. */
+function userCount(n){ return n + (n === 1 ? " user" : " users"); }
 /* What is typed in the seat field, or null while it is not a whole number inside the limits of the price file. */
 function typedSeats(){
   var n = Number(seatsIn.value);
@@ -431,7 +432,7 @@ function renderEst(){
     if (covered(product + "." + tier)) eligible += v;
   }
   add("content", est.content, "Content Studio " + cap(est.content), 1);
-  if (est.crm !== "none") { add("crm", est.crm, "CRM " + cap(est.crm) + ", " + seatCount(seats), seats); taken.crm = true; }
+  if (est.crm !== "none") { add("crm", est.crm, "CRM " + cap(est.crm) + ", " + userCount(seats), seats); taken.crm = true; }
   if (est.tp !== "none") { add("tripplanner", est.tp, "TripPlanner " + cap(est.tp), 1); taken.tripplanner = true; }
   var comboOn = T.combo_products.every(function(p){ return taken[p]; });
   var fPct = T.founding_discount_pct, cPct = T.combo_discount_pct;
