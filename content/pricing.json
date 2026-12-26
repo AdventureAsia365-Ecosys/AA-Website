@@ -32,12 +32,12 @@
     "founding_eligible_plans": ["content.growth", "content.business", "crm.*", "tripplanner.*"],
     "combo_products": ["content", "crm", "tripplanner"]
   },
-  "_contact": "email = agencies (every Book a demo link, the copy buttons); security_email = security reports (/security and .well-known/security.txt); legal_email = the contact of the draft privacy, terms and cookies pages. reply_within_days = the promise 'We reply within N days' (whole number); null = no promise, the sentence is not on the site.",
+  "_contact": "email = agencies (every Book a demo link, the copy buttons); security_email = security reports (/security and .well-known/security.txt); legal_email = the contact of the draft privacy, terms and cookies pages. reply_within_days = the promise 'We reply within N working days' (whole number); null = no promise, the sentence is not on the site.",
   "contact": {
     "email": "sales@adventure.asia",
     "security_email": "admin@adventure.asia",
     "legal_email": "info@adventure.asia",
     "demo_subject": "Demo request: Adventure Asia Partner",
-    "reply_within_days": null
+    "reply_within_days": 2
   }
 }

@@ -24,7 +24,7 @@ HTML-escaped JSON for a data attribute: the page script (assets/js/site.js) read
 pricing configurator never carries a number of their own.
 
 Contact (AA-1348, AA-1445): contact.email is the agency address, security_email the one of /security and security.txt,
-legal_email the one of the draft legal pages. contact.reply_within_days is the promise "We reply within N days": while it
+legal_email the one of the draft legal pages. contact.reply_within_days is the promise "We reply within N working days": while it
 is null, every <!-- reply-within --> ... <!-- /reply-within --> block is left out of the page.
 
 CRM users (AA-1371): the CRM is priced per user. While crm.seats_min is 1 there is no minimum to state, so every
@@ -213,7 +213,7 @@ def context(pricing: dict) -> dict:
     derived["pricing_json"] = pricing_json(pricing, derived)
     days = contact.get("reply_within_days")
     if days is not None:
-        derived["reply_within"] = f"{days} day" if days == 1 else f"{days} days"
+        derived["reply_within"] = f"{days} working day" if days == 1 else f"{days} working days"
     ctx["derived"] = derived
     return ctx
 
