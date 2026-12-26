@@ -40,7 +40,7 @@
         <li><a href="#how">How it works</a></li>
         <li><a href="#pricing">Pricing</a></li>
         <li><a href="#founding">Founding agencies</a></li>
-        <li class="nav-cta"><a class="btn btn-gold btn-sm" href="{{contact.demo_mailto}}">Book a demo</a></li>
+        <li class="nav-cta"><a class="btn btn-gold btn-sm" data-demo href="{{contact.demo_mailto}}">Book a demo</a></li>
       </ul>
     </nav>
   </div>
@@ -58,10 +58,10 @@
       <h1 id="heroTitle">Asia tour content, a CRM and a trip planner, <span class="hl">in your brand<svg viewBox="0 0 400 30" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M4 20 C 70 6, 120 28, 190 16 S 320 6, 396 14"/></svg></span></h1>
       <p class="lead">A ready catalogue of Asia tours written for your agency's brand, a CRM that turns enquiries into bookings, and a map-based trip planner for your website. <!-- plan-fees:charge -->Public prices, in USD.<!-- /plan-fees --><!-- plan-fees:reference_only -->Public reference prices in USD, and plan fees free at launch.<!-- /plan-fees --></p>
       <div class="cta">
-        <a class="btn btn-gold" href="{{contact.demo_mailto}}">Book a demo <svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
+        <a class="btn btn-gold" data-demo href="{{contact.demo_mailto}}">Book a demo <svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
         <a class="btn btn-line" href="#pricing">See prices</a>
       </div>
-      <p class="mail-line">Or write to <a href="{{contact.demo_mailto}}" class="mail-addr">{{contact.email}}</a> <button type="button" class="copy-btn" data-copy="{{contact.email}}" aria-describedby="heroCopyState">Copy</button> <span class="copy-state" id="heroCopyState" role="status"></span></p>
+      <p class="mail-line">Or write to <a data-demo href="{{contact.demo_mailto}}" class="mail-addr">{{contact.email}}</a> <button type="button" class="copy-btn" data-copy="{{contact.email}}" aria-describedby="heroCopyState">Copy</button> <span class="copy-state" id="heroCopyState" role="status"></span></p>
     </div>
 
     <figure class="map-fig">
@@ -434,106 +434,78 @@
 
 <div class="wrap"><div class="divider" aria-hidden="true"><span class="coord">13°22′N 103°51′E · Siem Reap</span><span class="track"></span><span class="wp"></span></div></div>
 
-<!-- ═══ PRICING (plan cards with a ticket-stub edge + B estimator) ═══ -->
+<!-- ═══ PRICING (one configurator; its estimate goes into the demo e-mail) ═══ -->
 <section class="sec sec-tight" id="pricing" aria-labelledby="pricingTitle">
   <div class="wrap">
     <div class="sec-head">
       <div><p class="eyebrow">Pricing</p><h2 id="pricingTitle"><!-- plan-fees:charge -->Public prices, in USD<!-- /plan-fees --><!-- plan-fees:reference_only -->Reference prices, in USD<!-- /plan-fees --></h2></div>
       <div>
         <p class="sec-lead"><!-- plan-fees:charge -->All prices in USD per month, excluding taxes.<!-- /plan-fees --><!-- plan-fees:reference_only -->Reference prices in USD per month, excluding taxes. Plan fees are free at launch.<!-- /plan-fees --> Switch to yearly to see the yearly price.</p>
-        <div class="pricing-tools">
-          <div class="billing" role="group" aria-label="Billing period" id="billing">
-            <button type="button" aria-pressed="true" data-period="month">Monthly</button><button type="button" aria-pressed="false" data-period="year">Yearly <small>12 for {{terms.annual_months_paid}}</small></button>
-          </div>
-          <span class="bill-note" id="billNote" aria-live="polite">Showing USD a month</span>
-        </div>
       </div>
     </div>
 
 <!-- plan-fees:reference_only -->
     <p class="launch-note" id="launchNote"><b>Free at launch.</b> The prices below are reference prices: during launch pricing, plan fees are free for every agency. Your signed agreement states when plan fees start.</p>
 <!-- /plan-fees -->
-    <ul class="passes">
-      <li class="pass" data-product="content" data-unit="">
-        <div class="pass-main">
-          <h3>Content Studio</h3>
-          <p class="pass-kind">Base plan</p>
-          <div class="pfield"><span class="pfield-l" id="cl-cs">Plan</span>
-            <div class="classes" role="group" aria-labelledby="cl-cs"><button type="button" aria-pressed="true" data-plan="Starter">Starter</button><button type="button" aria-pressed="false" data-plan="Growth">Growth</button><button type="button" aria-pressed="false" data-plan="Business">Business</button></div></div>
-          <p class="pass-desc">Starter {{content.starter}}, Growth {{content.growth}}, Business {{content.business}} USD a month.</p>
+    <div class="est" id="estimator" data-pricing="{{derived.pricing_json}}">
+      <div class="est-form">
+        <div><h3>Put your plan together</h3><p class="hint"><!-- plan-fees:charge -->An estimate from the public prices, excluding taxes. Your quote confirms it.<!-- /plan-fees --><!-- plan-fees:reference_only -->An estimate at reference prices, excluding taxes. Plan fees are free at launch; your quote confirms the terms.<!-- /plan-fees --></p></div>
+        <fieldset class="field" id="e-period"><legend>Billing period</legend>
+          <div class="opts">
+            <label class="opt"><input type="radio" name="period" value="month" checked><span class="opt-face"><span class="opt-name">Monthly</span></span></label>
+            <label class="opt"><input type="radio" name="period" value="year"><span class="opt-face"><span class="opt-name">Yearly: 12 months for the price of {{terms.annual_months_paid}}</span></span></label>
+          </div></fieldset>
+        <fieldset class="field" id="e-content"><legend>Content Studio, the base plan</legend>
+          <div class="opts">
+            <label class="opt"><input type="radio" name="content" value="starter"><span class="opt-face"><span class="opt-name">Starter</span><span class="opt-price"><span class="amt">{{content.starter}}</span> <span class="unit">USD a month</span></span></span></label>
+            <label class="opt"><input type="radio" name="content" value="growth" checked><span class="opt-face"><span class="opt-name">Growth</span><span class="opt-price"><span class="amt">{{content.growth}}</span> <span class="unit">USD a month</span></span></span></label>
+            <label class="opt"><input type="radio" name="content" value="business"><span class="opt-face"><span class="opt-name">Business</span><span class="opt-price"><span class="amt">{{content.business}}</span> <span class="unit">USD a month</span></span></span></label>
+          </div>
+          <p class="hint">Need more? Enterprise is a contract from {{content.enterprise_floor}} USD a month, not affected by yearly billing. <a href="{{contact.demo_mailto}}">Contact us</a>.</p></fieldset>
+        <fieldset class="field" id="e-crm"><legend>CRM, per seat</legend>
+          <div class="opts">
+            <label class="opt"><input type="radio" name="crm" value="none"><span class="opt-face"><span class="opt-name">None</span></span></label>
+            <label class="opt"><input type="radio" name="crm" value="core" checked><span class="opt-face"><span class="opt-name">Core</span><span class="opt-price"><span class="amt">{{crm.core_per_seat}}</span> <span class="unit">USD a month</span></span></span></label>
+            <label class="opt"><input type="radio" name="crm" value="pro"><span class="opt-face"><span class="opt-name">Pro</span><span class="opt-price"><span class="amt">{{crm.pro_per_seat}}</span> <span class="unit">USD a month</span></span></span></label>
+          </div>
+          <div class="seats" id="e-seats-wrap">
+            <label for="e-seats">CRM seats</label>
+            <div class="stepper"><button type="button" id="e-minus" aria-label="One seat fewer">−</button><input type="number" id="e-seats" inputmode="numeric" min="{{crm.seats_min}}" max="{{crm.seats_max}}" step="1" value="{{crm.seats_min}}" aria-describedby="e-seats-hint"><button type="button" id="e-plus" aria-label="One seat more">+</button></div>
+            <span class="hint" id="e-seats-hint">From {{crm.seats_min}} to {{crm.seats_max}}</span>
+          </div></fieldset>
+        <fieldset class="field" id="e-tp"><legend>TripPlanner, per site</legend>
+          <div class="opts">
+            <label class="opt"><input type="radio" name="tp" value="none"><span class="opt-face"><span class="opt-name">None</span></span></label>
+            <label class="opt"><input type="radio" name="tp" value="hosted" checked><span class="opt-face"><span class="opt-name">Hosted</span><span class="opt-price"><span class="amt">{{tripplanner.hosted}}</span> <span class="unit">USD a month</span></span></span></label>
+            <label class="opt"><input type="radio" name="tp" value="pro"><span class="opt-face"><span class="opt-name">Pro</span><span class="opt-price"><span class="amt">{{tripplanner.pro}}</span> <span class="unit">USD a month</span></span></span></label>
+          </div>
+          <p class="hint">Pro includes your custom domain.</p></fieldset>
+        <fieldset class="field" id="e-founding"><legend>Founding agency (first {{terms.founding_places}} agencies)</legend>
+          <div class="opts">
+            <label class="opt"><input type="radio" name="founding" value="no" checked><span class="opt-face"><span class="opt-name">No</span></span></label>
+            <label class="opt"><input type="radio" name="founding" value="yes"><span class="opt-face"><span class="opt-name">Yes</span></span></label>
+          </div></fieldset>
+      </div>
+      <div class="est-out">
+        <span class="src-k" id="e-k">Estimate, per month</span>
+        <ul class="est-lines" id="e-lines"></ul>
+        <div class="est-total" aria-live="polite" aria-atomic="true"><span id="e-per">USD per month, excl. taxes</span><b id="e-total">0</b></div>
+        <p class="est-why" id="e-why"></p>
+        <div class="est-actions">
+          <a class="btn btn-gold" id="e-book" data-demo="always" href="{{contact.demo_mailto}}">Book a demo</a>
+          <button class="btn btn-line copy-btn" type="button" data-copy-from="#e-text" aria-describedby="e-copyState">Copy the estimate</button>
+          <span class="copy-state" id="e-copyState" role="status"></span>
         </div>
-        <div class="pass-stub" aria-live="polite">
-          <div><span class="stub-l">Starter</span><span class="amt">{{content.starter}}</span><span class="unit">USD / month</span></div>
-          <p class="stub-note">Excluding taxes.</p>
-        </div>
-      </li>
-      <li class="pass" data-product="crm" data-unit="seat">
-        <div class="pass-main">
-          <h3>CRM</h3>
-          <p class="pass-kind">Add-on, per seat</p>
-          <div class="pfield"><span class="pfield-l" id="cl-crm">Plan</span>
-            <div class="classes" role="group" aria-labelledby="cl-crm"><button type="button" aria-pressed="true" data-plan="Core">Core</button><button type="button" aria-pressed="false" data-plan="Pro">Pro</button></div></div>
-          <p class="pass-desc">Core {{crm.core_per_seat}} or Pro {{crm.pro_per_seat}} USD per seat, at least {{crm.seats_min}} seats ({{derived.crm_core_min}} USD a month on Core).</p>
-        </div>
-        <div class="pass-stub" aria-live="polite">
-          <div><span class="stub-l">Core</span><span class="amt">{{crm.core_per_seat}}</span><span class="unit">USD / seat / month</span></div>
-          <p class="stub-note">At least {{crm.seats_min}} seats: {{derived.crm_core_min}} USD a month on Core.</p>
-        </div>
-      </li>
-      <li class="pass" data-product="tripplanner" data-unit="site">
-        <div class="pass-main">
-          <h3>TripPlanner</h3>
-          <p class="pass-kind">Add-on, per site</p>
-          <div class="pfield"><span class="pfield-l" id="cl-tp">Plan</span>
-            <div class="classes" role="group" aria-labelledby="cl-tp"><button type="button" aria-pressed="true" data-plan="Hosted">Hosted</button><button type="button" aria-pressed="false" data-plan="Pro">Pro</button></div></div>
-          <p class="pass-desc">Hosted {{tripplanner.hosted}} or Pro {{tripplanner.pro}} USD a month per site. Pro includes your custom domain.</p>
-        </div>
-        <div class="pass-stub" aria-live="polite">
-          <div><span class="stub-l">Hosted</span><span class="amt">{{tripplanner.hosted}}</span><span class="unit">USD / site / month</span></div>
-          <p class="stub-note">Per site, excluding taxes.</p>
-        </div>
-      </li>
-      <li class="pass">
-        <div class="pass-main">
-          <h3>Enterprise</h3>
-          <p class="pass-kind">Contract</p>
-          <p class="pass-desc">A contract shaped to your volume and your team. <a href="{{contact.demo_mailto}}">Contact us</a>.</p>
-        </div>
-        <div class="pass-stub">
-          <div><span class="stub-l">From</span><span class="amt">{{content.enterprise_floor}}</span><span class="unit">USD / month</span></div>
-          <p class="stub-note" id="entNote">Contract terms. Ask us for a quote.</p>
-        </div>
-      </li>
-    </ul>
+        <p class="hint">Book a demo opens your e-mail app with the estimate in the message. No e-mail app? Copy the estimate and send it to <b>{{contact.email}}</b>.<!-- reply-within --> We reply within {{derived.reply_within}}.<!-- /reply-within --></p>
+        <details class="est-mail"><summary>See the message</summary><pre id="e-text"></pre></details>
+      </div>
+    </div>
 
     <ul class="terms">
       <li><svg aria-hidden="true"><use href="#i-stamp"/></svg><b>Pay yearly</b>12 months for the price of {{terms.annual_months_paid}}.</li>
       <li><svg aria-hidden="true"><use href="#i-stamp"/></svg><b>Together: {{terms.combo_discount_pct}}% off</b>Take {{derived.combo_products}} together.</li>
       <li><svg aria-hidden="true"><use href="#i-stamp"/></svg><b>In USD</b>Excluding taxes. Invoiced monthly or yearly.</li>
     </ul>
-
-    <div class="est" id="estimator" data-pricing="{{derived.pricing_json}}">
-      <div class="est-form">
-        <div><p class="eyebrow">Plan your route</p><h3>Put your plan together</h3><p class="hint"><!-- plan-fees:charge -->An estimate from the public prices, excluding taxes. Your quote confirms it.<!-- /plan-fees --><!-- plan-fees:reference_only -->An estimate at reference prices, excluding taxes. Plan fees are free at launch; your quote confirms the terms.<!-- /plan-fees --></p></div>
-        <fieldset class="field"><legend>Content Studio</legend>
-          <div class="seg" role="group" aria-label="Content Studio plan" id="e-content"><button type="button" data-v="starter" aria-pressed="false">Starter</button><button type="button" data-v="growth" aria-pressed="true">Growth</button><button type="button" data-v="business" aria-pressed="false">Business</button></div></fieldset>
-        <fieldset class="field"><legend>CRM</legend>
-          <div class="field-row">
-            <div class="seg" role="group" aria-label="CRM plan" id="e-crm"><button type="button" data-v="none" aria-pressed="false">None</button><button type="button" data-v="core" aria-pressed="true">Core</button><button type="button" data-v="pro" aria-pressed="false">Pro</button></div>
-            <div class="stepper" id="e-seats-wrap"><button type="button" id="e-minus" aria-label="One seat fewer">−</button><output id="e-seats" aria-live="polite">3 seats</output><button type="button" id="e-plus" aria-label="One seat more">+</button></div>
-          </div></fieldset>
-        <fieldset class="field"><legend>TripPlanner</legend>
-          <div class="seg" role="group" aria-label="TripPlanner plan" id="e-tp"><button type="button" data-v="none" aria-pressed="false">None</button><button type="button" data-v="hosted" aria-pressed="true">Hosted</button><button type="button" data-v="pro" aria-pressed="false">Pro</button></div></fieldset>
-        <label class="check"><input type="checkbox" id="e-founding"> Founding agency (first {{terms.founding_places}} agencies)</label>
-      </div>
-      <div class="est-out">
-        <span class="src-k" id="e-k">Estimate, per month</span>
-        <ul class="est-lines" id="e-lines"></ul>
-        <div class="est-total" aria-live="polite"><span id="e-per">USD per month, excl. taxes</span><b id="e-total">0</b></div>
-        <p class="est-why" id="e-why" aria-live="polite"></p>
-        <a class="btn btn-gold btn-sm" href="{{contact.demo_mailto}}">Book a demo</a>
-      </div>
-    </div>
   </div>
 </section>
 
@@ -571,17 +543,17 @@
       <div>
         <p class="eyebrow">Book a demo</p>
         <h2 id="contactTitle">Talk to us</h2>
-        <p class="sec-lead">Write to <a href="{{contact.demo_mailto}}">{{contact.email}}</a> with your agency's name, your country and the products you are interested in, and we will arrange a demo.</p>
+        <p class="sec-lead">Write to <a data-demo href="{{contact.demo_mailto}}">{{contact.email}}</a> with your agency's name, your country and the products you are interested in, and we will arrange a demo.<!-- reply-within --> We reply within {{derived.reply_within}}.<!-- /reply-within --></p>
       </div>
       <div class="lug">
         <div class="lug-top">Demo request</div>
         <dl>
-          <div><dt>To</dt><dd class="addr"><a href="{{contact.demo_mailto}}" id="addr">{{contact.email}}</a></dd></div>
+          <div><dt>To</dt><dd class="addr"><a data-demo href="{{contact.demo_mailto}}" id="addr">{{contact.email}}</a></dd></div>
           <div><dt>Subject</dt><dd>{{contact.demo_subject}}</dd></div>
           <div><dt>Include</dt><dd>Your agency's name, your country and the products you are interested in.</dd></div>
         </dl>
         <div class="lug-actions">
-          <a class="btn btn-gold" href="{{contact.demo_mailto}}">Book a demo <svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
+          <a class="btn btn-gold" data-demo href="{{contact.demo_mailto}}">Book a demo <svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
           <button class="btn btn-line copy-btn" type="button" data-copy="{{contact.email}}" data-select="#addr" aria-describedby="copyState">Copy address</button>
           <span class="copy-state" id="copyState" role="status"></span>
         </div>

@@ -389,8 +389,7 @@ if (!reduce){
   routeProgress();
 }
 
-/* ── PRICING: plan cards + monthly / yearly ── */
-/* ── PRICING: plan cards + monthly / yearly ──
+/* ── PRICING: one configurator, its estimate in the demo e-mail ──
    Every price and term comes from the page itself: tools/build.py writes content/pricing.json (the reviewed snapshot of
    the CIS admin values) into #estimator[data-pricing]. Nothing here is a price, a percentage or a plan list. */
 var PRICING = JSON.parse($("#estimator").getAttribute("data-pricing"));
@@ -408,60 +407,31 @@ function covered(planKey){
   var product = planKey.split(".")[0];
   return T.founding_eligible_plans.some(function(p){ return p === planKey || p === product + ".*"; });
 }
-var period = "month";
-function mult(){ return period === "year" ? T.annual_months_paid : 1; }
 function tick(el, txt){ if (el.textContent === txt) return; el.textContent = txt; if (!reduce) restart(el, "tick"); }
-function renderPass(li){
-  var product = li.getAttribute("data-product");
-  if (!product) return;
-  var btn = $(".classes [aria-pressed='true']", li), name = btn.getAttribute("data-plan"), tier = name.toLowerCase();
-  var u = li.getAttribute("data-unit"), per = period === "year" ? "year" : "month", m = mult(), each = price(product, tier);
-  $(".stub-l", li).textContent = name;
-  tick($(".amt", li), fmt(each * m));
-  $(".unit", li).textContent = "USD / " + (u ? u + " / " : "") + per;
-  if (product === "crm") {
-    var n = PRICING.crm.seats_min;
-    $(".stub-note", li).textContent = "At least " + n + " seats: " + fmt(each * n * m) + " USD a " + per + " on " + name + ".";
-  }
-}
-var passes = $$(".pass");
-passes.forEach(function(li){
-  $$(".classes button", li).forEach(function(b){ b.addEventListener("click", function(){
-    $$(".classes button", li).forEach(function(x){ x.setAttribute("aria-pressed", String(x === b)); }); renderPass(li);
-  }); });
-});
-function renderPrices(){
-  passes.forEach(renderPass);
-  $("#entNote").textContent = period === "year" ? "Contract pricing: not affected by yearly billing. Ask us for a quote." : "Contract terms. Ask us for a quote.";
-  $("#billNote").textContent = period === "year" ? "Showing USD a year: 12 months for the price of " + T.annual_months_paid : "Showing USD a month";
-  renderEst();
-}
-$$("#billing button").forEach(function(b){ b.addEventListener("click", function(){
-  period = b.getAttribute("data-period");
-  $$("#billing button").forEach(function(x){ x.setAttribute("aria-pressed", String(x === b)); });
-  renderPrices();
-}); });
 
 /* Estimator: the founding discount on the eligible lines vs the combo discount when every combo product is taken;
    the larger applies (they never add up), and the page says which. */
-var est = { content: "growth", crm: "core", seats: PRICING.crm.seats_min, tp: "hosted", founding: false };
-function seg(id, key){ $$("#" + id + " button").forEach(function(b){ b.addEventListener("click", function(){
-  est[key] = b.getAttribute("data-v"); $$("#" + id + " button").forEach(function(x){ x.setAttribute("aria-pressed", String(x === b)); }); renderEst();
-}); }); }
-seg("e-content", "content"); seg("e-crm", "crm"); seg("e-tp", "tp");
-$("#e-minus").addEventListener("click", function(){ if (est.seats > PRICING.crm.seats_min) { est.seats--; renderEst(); } });
-$("#e-plus").addEventListener("click", function(){ est.seats++; renderEst(); });
-$("#e-founding").addEventListener("change", function(e){ est.founding = e.target.checked; renderEst(); });
+var SEATS_MIN = PRICING.crm.seats_min, SEATS_MAX = PRICING.crm.seats_max, seatsIn = $("#e-seats"), seats = SEATS_MIN;
+/* The radio groups are the state: a browser that restores them on reload restores the estimate too. */
+function pick(name){ return $("#estimator input[name='" + name + "']:checked").value; }
 function cap(s){ return s.charAt(0).toUpperCase() + s.slice(1); }
+function seatCount(n){ return n + (n === 1 ? " seat" : " seats"); }
+/* What is typed in the seat field, or null while it is not a whole number inside the limits of the price file. */
+function typedSeats(){
+  var n = Number(seatsIn.value);
+  return seatsIn.value !== "" && n % 1 === 0 && n >= SEATS_MIN && n <= SEATS_MAX ? n : null;
+}
 function renderEst(){
-  var m = mult(), lines = [], sub = 0, eligible = 0, taken = { content: true };
+  var year = pick("period") === "year", per = year ? "year" : "month", m = year ? T.annual_months_paid : 1;
+  var est = { content: pick("content"), crm: pick("crm"), tp: pick("tp"), founding: pick("founding") === "yes" };
+  var lines = [], sub = 0, eligible = 0, taken = { content: true };
   function add(product, tier, label, qty){
     var v = price(product, tier) * qty * m;
     lines.push([label, v]); sub += v;
     if (covered(product + "." + tier)) eligible += v;
   }
   add("content", est.content, "Content Studio " + cap(est.content), 1);
-  if (est.crm !== "none") { add("crm", est.crm, "CRM " + cap(est.crm) + ", " + est.seats + " seats", est.seats); taken.crm = true; }
+  if (est.crm !== "none") { add("crm", est.crm, "CRM " + cap(est.crm) + ", " + seatCount(seats), seats); taken.crm = true; }
   if (est.tp !== "none") { add("tripplanner", est.tp, "TripPlanner " + cap(est.tp), 1); taken.tripplanner = true; }
   var comboOn = T.combo_products.every(function(p){ return taken[p]; });
   var fPct = T.founding_discount_pct, cPct = T.combo_discount_pct;
@@ -488,16 +458,60 @@ function renderEst(){
     li.appendChild(a); li.appendChild(b); ul.appendChild(li);
   });
   tick($("#e-total"), fmt(sub - disc));
-  var per = period === "year" ? "year" : "month";
   $("#e-k").textContent = (LAUNCH_FREE ? "Reference estimate, per " : "Estimate, per ") + per;
   $("#e-per").textContent = "USD per " + per + (LAUNCH_FREE ? " at reference prices" : "") + ", excl. taxes";
   $("#e-why").textContent = LAUNCH_FREE ? "Free at launch: plan fees are free for every agency during launch pricing; these are reference prices. " + why : why;
-  $("#e-seats").textContent = est.seats + " seats";
-  $("#e-minus").disabled = est.crm === "none" || est.seats <= PRICING.crm.seats_min;
-  $("#e-plus").disabled = est.crm === "none";
-  $("#e-seats-wrap").classList.toggle("is-off", est.crm === "none");
+  /* The price on each option follows the billing period: one price at a time, never both. */
+  [["content", "content"], ["crm", "crm"], ["tp", "tripplanner"]].forEach(function(g){
+    $$("#estimator input[name='" + g[0] + "']").forEach(function(input){
+      if (input.value === "none") return;
+      $(".amt", input.parentNode).textContent = fmt(price(g[1], input.value) * m);
+      $(".unit", input.parentNode).textContent = "USD a " + per;
+    });
+  });
+  var noCrm = est.crm === "none";
+  seatsIn.disabled = noCrm;
+  $("#e-minus").disabled = noCrm || seats <= SEATS_MIN;
+  $("#e-plus").disabled = noCrm || seats >= SEATS_MAX;
+  $("#e-seats-wrap").classList.toggle("is-off", noCrm);
+  writeMessage(lines, sub - disc, year, est.founding);
 }
-renderPrices();
+
+/* The estimate in plain words: the body of the demo e-mail and the text of "Copy the estimate" (the same string). */
+var used = false, demoLinks = $$("a[data-demo]").map(function(a){ return { el: a, href: a.getAttribute("href") }; });
+function writeMessage(lines, total, year, founding){
+  var text = ["Hello,", "", "I would like to book a demo of Adventure Asia Partner. This is my estimate from your website:", "",
+    "Billing period: " + (year ? "yearly (12 months for the price of " + T.annual_months_paid + ")" : "monthly")]
+    .concat(lines.map(function(l){ return l[0] + ": " + (l[1] < 0 ? "-" : "") + fmt(Math.abs(l[1])) + " USD"; }))
+    .concat(["Founding agency: " + (founding ? "yes" : "no"),
+      "Estimated total: " + fmt(total) + " USD per " + (year ? "year" : "month") + ", excluding taxes" + (LAUNCH_FREE ? " (reference price; plan fees are free at launch)" : ""),
+      "", "Agency name: ", "Country: "]).join("\n");
+  $("#e-text").textContent = text;
+  /* RFC 6068: a line break in a mailto body is %0D%0A. The other demo links carry the estimate once it is the
+     visitor's own (a choice was made), never the untouched default. */
+  var body = "&body=" + encodeURIComponent(text.replace(/\n/g, "\r\n"));
+  demoLinks.forEach(function(l){
+    l.el.setAttribute("href", used || l.el.getAttribute("data-demo") === "always" ? l.href + body : l.href);
+  });
+}
+function choose(){ used = true; renderEst(); }
+function setSeats(n){ seats = Math.min(SEATS_MAX, Math.max(SEATS_MIN, n)); seatsIn.value = String(seats); choose(); }
+$$("#estimator input[type='radio']").forEach(function(input){ input.addEventListener("change", choose); });
+$("#e-minus").addEventListener("click", function(){ setSeats(seats - 1); });
+$("#e-plus").addEventListener("click", function(){ setSeats(seats + 1); });
+/* While typing, only a valid number counts ("1" on the way to "12" is not corrected); leaving the field corrects it
+   to the nearest limit, or back to the last valid number when it is empty. */
+seatsIn.addEventListener("input", function(){
+  var n = typedSeats();
+  seatsIn.setAttribute("aria-invalid", String(n === null));
+  if (n !== null) { seats = n; choose(); }
+});
+seatsIn.addEventListener("change", function(){
+  setSeats(seatsIn.value === "" ? seats : Math.round(Number(seatsIn.value)));
+  seatsIn.removeAttribute("aria-invalid");
+});
+seats = typedSeats() || SEATS_MIN; seatsIn.value = String(seats);
+renderEst();
 
 /* ── FOUNDING: one pin per founding place (the count is a term of the price file) ── */
 var pins = $("#pins"), NS_SVG = "http://www.w3.org/2000/svg";
@@ -512,19 +526,22 @@ for (var pi = 1; pi <= +pins.getAttribute("data-count"); pi++) {
   pinSvg.appendChild(pinPath); pinSvg.appendChild(pinDot); pinSvg.appendChild(pinNum); pins.appendChild(pinSvg);
 }
 
-/* ── CONTACT: copy the address, with a select-the-text fallback (a mailto link does nothing without a mail app) ── */
+/* ── COPY: the address or the estimate, with a select-the-text fallback (a mailto link does nothing without a mail app) ── */
 $$(".copy-btn").forEach(function(btn){
-  var addr = btn.getAttribute("data-copy"), state = document.getElementById(btn.getAttribute("aria-describedby"));
-  var target = btn.getAttribute("data-select") ? $(btn.getAttribute("data-select")) : btn.previousElementSibling;
+  var from = btn.getAttribute("data-copy-from"), state = document.getElementById(btn.getAttribute("aria-describedby"));
+  var target = $(from || btn.getAttribute("data-select") || "#none") || btn.previousElementSibling;
   btn.addEventListener("click", function(){
-    function ok(){ state.textContent = "Copied: " + addr; setTimeout(function(){ state.textContent = ""; }, 2500); }
+    var text = from ? target.textContent : btn.getAttribute("data-copy");
+    function ok(){ state.textContent = from ? "Estimate copied" : "Copied: " + text; setTimeout(function(){ state.textContent = ""; }, 2500); }
     function fallback(){
       try {
+        var box = target.closest("details");
+        if (box) box.open = true;
         var r = document.createRange(); r.selectNodeContents(target);
         var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
         state.textContent = "Selected: press Ctrl+C (or ⌘C)";
-      } catch (e) { state.textContent = addr; }
+      } catch (e) { state.textContent = from ? "Copy the message below" : text; }
     }
-    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(addr).then(ok, fallback); else fallback();
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(ok, fallback); else fallback();
   });
 });

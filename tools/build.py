@@ -2,7 +2,7 @@
 """Build the static site: copy site/ to the output folder and fill the {{...}} placeholders of every HTML file.
 
 The page text lives in site/*.html. Values that are data, not copy, come from content/pricing.json: the prices, the
-commercial terms and the contact address (they are kept by an administrator in the CIS admin; the JSON file is a
+commercial terms, the seat limits and the contact addresses (prices and terms are kept by an administrator in the CIS admin; the JSON file is a
 reviewed snapshot until the pricing page reads the public CIS plan endpoint at build time). A placeholder is a dotted
 path into that JSON, for example {{content.starter}}, or one of the derived values below ({{derived.*}},
 {{contact.demo_mailto}}).
@@ -21,7 +21,11 @@ prices themselves never change with the mode.
 
 {{derived.pricing_json}} is the whole price file (numbers, the two lists and the derived plan / product wording) as
 HTML-escaped JSON for a data attribute: the page script (assets/js/site.js) reads every price and term from it, so the
-plan cards and the estimator never carry a number of their own.
+pricing configurator never carries a number of their own.
+
+Contact (AA-1348, AA-1445): contact.email is the agency address, security_email the one of /security and security.txt,
+legal_email the one of the draft legal pages. contact.reply_within_days is the promise "We reply within N days": while it
+is null, every <!-- reply-within --> ... <!-- /reply-within --> block is left out of the page.
 
 Clean addresses: every top-level page other than index.html and 404.html (the legal pages: privacy, terms, cookies,
 security) is also written without its .html suffix (<out>/privacy next to <out>/privacy.html), so /privacy answers
@@ -59,6 +63,10 @@ NO_CLEAN_URL = ("index.html", "404.html")
 PLAN_FEES_MODES = ("charge", "reference_only")
 PLAN_FEES_BLOCK = re.compile(r"<!-- plan-fees:([a-z_]+) -->(.*?)<!-- /plan-fees -->", re.S)
 PLAN_FEES_MARK = re.compile(r"<!-- /?plan-fees")
+# AA-1348: the reply promise is on the page only when contact.reply_within_days is set.
+REPLY_BLOCK = re.compile(r"<!-- reply-within -->(.*?)<!-- /reply-within -->", re.S)
+REPLY_MARK = re.compile(r"<!-- /?reply-within")
+EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 
 
 # Display names of the CIS products and plans (CIS shared.plan, migration 355; plan_key = "<product>.<tier>").
@@ -139,9 +147,16 @@ def load_pricing(path: Path) -> dict:
     terms = data["terms"]
     _check_list(path, "founding_eligible_plans", terms.get("founding_eligible_plans"), _plan_entry_ok)
     _check_list(path, "combo_products", terms.get("combo_products"), lambda v: isinstance(v, str) and v in PRODUCTS)
+    crm = data["crm"]
+    if not crm.get("seats_min", 0) <= crm.get("seats_max", 0):
+        raise BuildError(f"{path}: crm.seats_max must be set and not below crm.seats_min")
     contact = data.get("contact") or {}
-    if not re.fullmatch(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", str(contact.get("email", ""))):
-        raise BuildError(f"{path}: contact.email is not an e-mail address")
+    for key in ("email", "security_email", "legal_email"):
+        if not EMAIL.fullmatch(str(contact.get(key, ""))):
+            raise BuildError(f"{path}: contact.{key} is not an e-mail address")
+    days = contact.get("reply_within_days")
+    if days is not None and (isinstance(days, bool) or not isinstance(days, int) or days <= 0):
+        raise BuildError(f"{path}: contact.reply_within_days must be a whole positive number or null, got {days!r}")
     if not str(contact.get("demo_subject", "")).strip():
         raise BuildError(f"{path}: contact.demo_subject is empty")
     return data
@@ -183,12 +198,14 @@ def context(pricing: dict) -> dict:
     ctx["contact"] = contact
     terms = pricing["terms"]
     derived = {
-        "crm_core_min": pricing["crm"]["core_per_seat"] * pricing["crm"]["seats_min"],
         "founding_plans": founding_plans(terms["founding_eligible_plans"]),
         "founding_not_on": founding_not_on(terms["founding_eligible_plans"]),
         "combo_products": combo_products(terms["combo_products"]),
     }
     derived["pricing_json"] = pricing_json(pricing, derived)
+    days = contact.get("reply_within_days")
+    if days is not None:
+        derived["reply_within"] = f"{days} day" if days == 1 else f"{days} days"
     ctx["derived"] = derived
     return ctx
 
@@ -225,8 +242,8 @@ def lookup(ctx: dict, dotted: str):
         if not isinstance(node, dict) or part not in node:
             raise KeyError(dotted)
         node = node[part]
-    if isinstance(node, (dict, list)):
-        raise KeyError(dotted)  # a group or a list term is never printed as is; lists go through derived.*
+    if node is None or isinstance(node, (dict, list)):
+        raise KeyError(dotted)  # an empty value, a group or a list term is never printed; lists go through derived.*
     return node
 
 
@@ -244,8 +261,17 @@ def plan_fees_blocks(text: str, mode: str, name: str = "<template>") -> str:
     return out
 
 
+def reply_blocks(text: str, days: int | None, name: str = "<template>") -> str:
+    """Keep the content of the <!-- reply-within --> blocks when a reply time is set, drop the blocks when it is not."""
+    out = REPLY_BLOCK.sub(lambda m: "" if days is None else m.group(1), text)
+    if REPLY_MARK.search(out):
+        raise BuildError(f"{name}: an unclosed or nested reply-within block is left in the output")
+    return out
+
+
 def render(text: str, ctx: dict, name: str = "<template>") -> str:
     text = plan_fees_blocks(text, ctx.get("plan_fees_mode", "charge"), name)
+    text = reply_blocks(text, ctx["contact"].get("reply_within_days"), name)
     missing: list[str] = []
 
     def sub(match: re.Match) -> str:

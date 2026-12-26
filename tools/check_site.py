@@ -30,7 +30,7 @@ Scripts (every *.js of the output):
                 (connect-src 'none'; no third-party origin; the SVG / XLink namespace names are identifiers, allowed)
   csp           no eval / new Function / string timers, and no style="" written from a script (style-src 'self'
                 refuses it; set styles through classes or el.style)
-  security-txt  /.well-known/security.txt (when present) names mailto:<the contact address> and an Expires date that
+  security-txt  /.well-known/security.txt (when present) names mailto:<contact.security_email> and an Expires date that
                 has not passed (RFC 9116: an expired file is ignored by reporters)
 Repo:
   kit-lock      every kit file kit.lock.json pins (site/assets/kit/tokens.css, required, and tools/kit/axe-gate.mjs)
@@ -346,7 +346,8 @@ def check_security_txt(dist: Path, email: str, today: dt.date | None = None) -> 
 
 
 def check(dist: Path, repo: Path, pricing: Path) -> list[str]:
-    email = json.loads(pricing.read_text(encoding="utf-8"))["contact"]["email"]
+    contact = json.loads(pricing.read_text(encoding="utf-8"))["contact"]
+    email = contact["email"]
     findings: list[str] = []
     pages = sorted(dist.rglob("*.html"))
     if not pages:
@@ -363,7 +364,7 @@ def check(dist: Path, repo: Path, pricing: Path) -> list[str]:
     if pages:
         findings += check_logo_file(dist)
         findings += check_clean_urls(dist)
-        findings += check_security_txt(dist, email)
+        findings += check_security_txt(dist, contact.get("security_email", email))
     built_kit = dist / KIT_COPY
     src_kit = repo / "site" / KIT_COPY
     if built_kit.is_file() and src_kit.is_file() and built_kit.read_bytes() != src_kit.read_bytes():
