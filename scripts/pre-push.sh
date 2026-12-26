@@ -117,6 +117,8 @@ for c in "${CHECKS[@]}"; do
       fi
       run gitleaks "$bin" git --log-opts="$BASE..HEAD" --config .gitleaks.toml --redact --no-banner ;;
     browser)
+      # tests/browser/serve.mjs serves ./dist: build it here, else a missing or old dist is what gets checked.
+      run browser-build python3 -B tools/build.py
       run browser npx --no-install playwright test ;;
     axe)
       run axe node tools/kit/axe-gate.mjs check --baseline tests/browser/axe-baseline.json --results test-results/a11y --strict ;;

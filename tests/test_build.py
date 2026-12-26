@@ -159,7 +159,7 @@ class BuildTest(unittest.TestCase):
         """AA-1348: no reply time in the price file, no promise on the page."""
         self.page("<p>Hi.<!-- reply-within --> We reply within {{derived.reply_within}}.<!-- /reply-within --></p>")
         out = self.dir / "dist"
-        for days, text in ((None, "Hi."), (1, "Hi. We reply within 1 day."), (2, "Hi. We reply within 2 days.")):
+        for days, text in ((None, "Hi."), (1, "Hi. We reply within 1 working day."), (2, "Hi. We reply within 2 working days.")):
             with self.subTest(days=days):
                 self.with_reply(days)
                 build.build(self.site, self.pricing, out)
@@ -186,11 +186,12 @@ class BuildTest(unittest.TestCase):
         data = json.loads((ROOT / "content" / "pricing.json").read_text(encoding="utf-8"))
         contact = data["contact"]
         out = self.dir / "dist"
+        self.assertEqual(contact["reply_within_days"], 2)  # the tech lead's promise of 26/12/2026
         for days, places in ((None, 0), (2, 2)):
             self.write_pricing({**data, "contact": {**contact, "reply_within_days": days}})
             build.build(ROOT / "site", self.pricing, out)
             page = (out / "index.html").read_text(encoding="utf-8")
-            self.assertEqual(page.count("We reply within 2 days."), places)
+            self.assertEqual(page.count("We reply within 2 working days."), places)
             self.assertNotIn("reply-within", page)
         security = (out / "security.html").read_text(encoding="utf-8")
         self.assertIn(f'<span class="mail-addr">{contact["security_email"]}</span>', security)
