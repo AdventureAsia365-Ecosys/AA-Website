@@ -3,7 +3,7 @@
 ## What this repo is
 
 The public commercial site of the agency products of Adventure Asia, sold under one name, **Adventure Asia Partner**,
-with three modules: **Content Studio** (the base plan), **CRM** (add-on per seat) and **TripPlanner** (add-on per site).
+with three modules: **Content Studio** (the base plan), **CRM** (add-on per user, from 1 user) and **TripPlanner** (add-on per site).
 The audience is travel agencies (B2B only, root ADR 0019). The site is the shop front; opening an account, the
 invitation, the apps and the invoices stay in the existing apps (CIS, AA-Partner, AA-Booking).
 
@@ -35,7 +35,7 @@ Decisions this repo follows (tech lead, 27/11/2026, commercial advisory S295):
 - **Clean addresses without an edge function.** A legal page is built twice, `privacy.html` and `privacy`; the deploy
   uploads the suffix-less copy with the HTML content type, so `/privacy` answers from the bucket (CloudFront has no
   function or Lambda@Edge on this site). A new top-level page gets the same treatment automatically.
-- **No data collected.** The only input is the pricing configurator (plan choices and a seat number); it stays in the
+- **No data collected.** The only input is the pricing configurator (plan choices and a number of CRM users); it stays in the
   browser and leaves only in the e-mail the visitor sends. Slice 2 embeds the CRM's hosted form (an iframe from the CRM
   client host); the site never stores or forwards personal data itself.
 - **Prices are data owned by the CIS admin.** `content/pricing.json` is a reviewed snapshot; the CIS admin is the

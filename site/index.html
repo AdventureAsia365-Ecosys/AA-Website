@@ -265,7 +265,7 @@
       </button>
       <button class="ptab" type="button" role="tab" id="pt-crm" aria-controls="pp-crm" aria-selected="false" tabindex="-1">
         <span class="pi"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3" width="4" height="14" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.7"/><rect x="8" y="3" width="4" height="10" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.7"/><rect x="13.5" y="3" width="4" height="6" rx="1.2" fill="currentColor"/></svg></span>
-        <span><b>CRM</b><small>Add-on, per seat</small></span>
+        <span><b>CRM</b><small>Add-on, per user</small></span>
       </button>
       <button class="ptab" type="button" role="tab" id="pt-tp" aria-controls="pp-tp" aria-selected="false" tabindex="-1">
         <span class="pi"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 5.5 7 3.5l6 2 4.5-2v11l-4.5 2-6-2-4.5 2z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M7 3.5v11M13 5.5v11" stroke="currentColor" stroke-width="1.4"/></svg></span>
@@ -318,7 +318,7 @@
 
     <div class="ppanel" role="tabpanel" id="pp-crm" aria-labelledby="pt-crm" hidden>
       <div class="pcopy">
-        <p class="eyebrow">Add-on, per seat</p>
+        <p class="eyebrow">Add-on, per user</p>
         <h3>CRM</h3>
         <p>Enquiry forms, proposals and quotes with live Adventure Asia prices, bookings in one place, and AI drafts your team reviews before anything is sent.</p>
         <ul>
@@ -326,7 +326,7 @@
           <li><svg aria-hidden="true"><use href="#i-check"/></svg>AI drafts wait for your team's review: nothing is sent before.</li>
           <li><svg aria-hidden="true"><use href="#i-check"/></svg>Quotes use live Adventure Asia prices; bookings sit in one place.</li>
         </ul>
-        <p class="plan-note">From <b>{{crm.core_per_seat}} USD</b> a seat a month, at least {{crm.seats_min}} seats</p>
+        <p class="plan-note">From <b>{{crm.core_per_seat}} USD</b> per user a month<!-- seats-min -->, at least {{crm.seats_min}} users<!-- /seats-min --></p>
       </div>
       <div class="panel-ui">
         <div class="ui-bar">
@@ -462,15 +462,15 @@
             <label class="opt"><input type="radio" name="content" value="business"><span class="opt-face"><span class="opt-name">Business</span><span class="opt-price"><span class="amt">{{content.business}}</span> <span class="unit">USD a month</span></span></span></label>
           </div>
           <p class="hint">Need more? Enterprise is a contract from {{content.enterprise_floor}} USD a month, not affected by yearly billing. <a href="{{contact.demo_mailto}}">Contact us</a>.</p></fieldset>
-        <fieldset class="field" id="e-crm"><legend>CRM, per seat</legend>
+        <fieldset class="field" id="e-crm"><legend>CRM, per user</legend>
           <div class="opts">
             <label class="opt"><input type="radio" name="crm" value="none"><span class="opt-face"><span class="opt-name">None</span></span></label>
             <label class="opt"><input type="radio" name="crm" value="core" checked><span class="opt-face"><span class="opt-name">Core</span><span class="opt-price"><span class="amt">{{crm.core_per_seat}}</span> <span class="unit">USD a month</span></span></span></label>
             <label class="opt"><input type="radio" name="crm" value="pro"><span class="opt-face"><span class="opt-name">Pro</span><span class="opt-price"><span class="amt">{{crm.pro_per_seat}}</span> <span class="unit">USD a month</span></span></span></label>
           </div>
           <div class="seats" id="e-seats-wrap">
-            <label for="e-seats">CRM seats</label>
-            <div class="stepper"><button type="button" id="e-minus" aria-label="One seat fewer">−</button><input type="number" id="e-seats" inputmode="numeric" min="{{crm.seats_min}}" max="{{crm.seats_max}}" step="1" value="{{crm.seats_min}}" aria-describedby="e-seats-hint"><button type="button" id="e-plus" aria-label="One seat more">+</button></div>
+            <label for="e-seats">CRM users</label>
+            <div class="stepper"><button type="button" id="e-minus" aria-label="One user fewer">−</button><input type="number" id="e-seats" inputmode="numeric" min="{{crm.seats_min}}" max="{{crm.seats_max}}" step="1" value="{{crm.seats_min}}" aria-describedby="e-seats-hint"><button type="button" id="e-plus" aria-label="One user more">+</button></div>
             <span class="hint" id="e-seats-hint">From {{crm.seats_min}} to {{crm.seats_max}}</span>
           </div></fieldset>
         <fieldset class="field" id="e-tp"><legend>TripPlanner, per site</legend>

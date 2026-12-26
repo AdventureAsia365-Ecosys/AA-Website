@@ -2,7 +2,7 @@
 """Build the static site: copy site/ to the output folder and fill the {{...}} placeholders of every HTML file.
 
 The page text lives in site/*.html. Values that are data, not copy, come from content/pricing.json: the prices, the
-commercial terms, the seat limits and the contact addresses (prices and terms are kept by an administrator in the CIS admin; the JSON file is a
+commercial terms, the CRM user limits (crm.seats_min, crm.seats_max) and the contact addresses (prices and terms are kept by an administrator in the CIS admin; the JSON file is a
 reviewed snapshot until the pricing page reads the public CIS plan endpoint at build time). A placeholder is a dotted
 path into that JSON, for example {{content.starter}}, or one of the derived values below ({{derived.*}},
 {{contact.demo_mailto}}).
@@ -26,6 +26,9 @@ pricing configurator never carries a number of their own.
 Contact (AA-1348, AA-1445): contact.email is the agency address, security_email the one of /security and security.txt,
 legal_email the one of the draft legal pages. contact.reply_within_days is the promise "We reply within N days": while it
 is null, every <!-- reply-within --> ... <!-- /reply-within --> block is left out of the page.
+
+CRM users (AA-1371): the CRM is priced per user. While crm.seats_min is 1 there is no minimum to state, so every
+<!-- seats-min --> ... <!-- /seats-min --> block ("at least N users") is left out of the page.
 
 Clean addresses: every top-level page other than index.html and 404.html (the legal pages: privacy, terms, cookies,
 security) is also written without its .html suffix (<out>/privacy next to <out>/privacy.html), so /privacy answers
@@ -66,6 +69,9 @@ PLAN_FEES_MARK = re.compile(r"<!-- /?plan-fees")
 # AA-1348: the reply promise is on the page only when contact.reply_within_days is set.
 REPLY_BLOCK = re.compile(r"<!-- reply-within -->(.*?)<!-- /reply-within -->", re.S)
 REPLY_MARK = re.compile(r"<!-- /?reply-within")
+# AA-1371: "at least N users" is on the page only when crm.seats_min is above 1.
+SEATS_MIN_BLOCK = re.compile(r"<!-- seats-min -->(.*?)<!-- /seats-min -->", re.S)
+SEATS_MIN_MARK = re.compile(r"<!-- /?seats-min")
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 
 
@@ -148,7 +154,9 @@ def load_pricing(path: Path) -> dict:
     _check_list(path, "founding_eligible_plans", terms.get("founding_eligible_plans"), _plan_entry_ok)
     _check_list(path, "combo_products", terms.get("combo_products"), lambda v: isinstance(v, str) and v in PRODUCTS)
     crm = data["crm"]
-    if not crm.get("seats_min", 0) <= crm.get("seats_max", 0):
+    if "seats_min" not in crm:
+        raise BuildError(f"{path}: crm.seats_min must be set (1 = no minimum)")
+    if not crm["seats_min"] <= crm.get("seats_max", 0):
         raise BuildError(f"{path}: crm.seats_max must be set and not below crm.seats_min")
     contact = data.get("contact") or {}
     for key in ("email", "security_email", "legal_email"):
@@ -269,9 +277,18 @@ def reply_blocks(text: str, days: int | None, name: str = "<template>") -> str:
     return out
 
 
+def seats_min_blocks(text: str, seats_min: int, name: str = "<template>") -> str:
+    """Keep the content of the <!-- seats-min --> blocks when the CRM has a minimum above 1, drop the blocks at 1."""
+    out = SEATS_MIN_BLOCK.sub(lambda m: m.group(1) if seats_min > 1 else "", text)
+    if SEATS_MIN_MARK.search(out):
+        raise BuildError(f"{name}: an unclosed or nested seats-min block is left in the output")
+    return out
+
+
 def render(text: str, ctx: dict, name: str = "<template>") -> str:
     text = plan_fees_blocks(text, ctx.get("plan_fees_mode", "charge"), name)
     text = reply_blocks(text, ctx["contact"].get("reply_within_days"), name)
+    text = seats_min_blocks(text, ctx["crm"]["seats_min"], name)
     missing: list[str] = []
 
     def sub(match: re.Match) -> str:
