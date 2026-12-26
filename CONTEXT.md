@@ -16,7 +16,7 @@ Decisions this repo follows (tech lead, 27/11/2026, commercial advisory S295):
 | Currency | USD only, written `<n> USD`; no other currency, no conversion. |
 | Prices | Public (the launch price list of root ADR 0019, amendment S282); Enterprise "contact us". Launch pricing (business owner, 02/12/2026; AA-1370): the list is shown as reference prices and plan fees are free at launch while `content/pricing.json` `plan_fees_mode` (a copy of the CIS setting `cis.billing.plan_fees_mode`) is `reference_only`; the numbers stay the same. |
 | Founding offer | Free pilot until go-live, on demo (synthetic) data only until the lawyer approves the contract set and the pilot letter and DPA are signed; then 30 % off for 12 months (10 agencies, not on Starter), price locked 12 months; no onboarding fee during the founding phase. The plans the offer covers and the combo products are CIS list settings copied into `content/pricing.json`, never page copy. |
-| Demo requests | The demo button is an e-mail link (`mailto:`) to the company mailbox until a lawyer approves the site's privacy notice; then the CRM business-inquiry form (slice 2). |
+| Demo requests | The demo button is an e-mail link (`mailto:`) to the agency address (`contact.email`; security reports go to `contact.security_email`) until a lawyer approves the site's privacy notice; then the CRM business-inquiry form (slice 2). The message carries the estimate of the pricing configurator (AA-1348). |
 | Indexing | `noindex` (meta tag and `X-Robots-Tag` header). The legal pages exist since 02/12/2026 (S301), but `noindex` stays until the business owner names the contracting company (the entity line still reads "legal entity being confirmed") and a lawyer has reviewed the drafts. |
 | Legal pages | `/privacy`, `/terms`, `/cookies`, `/security` (tech lead, 02/12/2026, S301): shipped with the entity line "Operated by Adventure Asia (legal entity being confirmed)"; privacy, terms and cookies marked "Draft – pending legal review". The privacy text describes what the site really does: no form, cookie, storage or tracker; CloudFront access logs and real-time logs are off (checked live 02/12/2026, Infra `website_edge.tf`: "No access logs"); e-mail sent to the demo address. Terms summarise the partner terms (draft v0.7, agency portal) without copying them. |
 | Domain | `partners.lumiguides.it.com` (tech lead, 29/11/2026, S298: a sub-domain of the Dev domain, noindex, until the company domain's DNS is available); the official domain is slice 6. |
@@ -35,7 +35,8 @@ Decisions this repo follows (tech lead, 27/11/2026, commercial advisory S295):
 - **Clean addresses without an edge function.** A legal page is built twice, `privacy.html` and `privacy`; the deploy
   uploads the suffix-less copy with the HTML content type, so `/privacy` answers from the bucket (CloudFront has no
   function or Lambda@Edge on this site). A new top-level page gets the same treatment automatically.
-- **No data collected.** The page takes no input. Slice 2 embeds the CRM's hosted form (an iframe from the CRM
+- **No data collected.** The only input is the pricing configurator (plan choices and a seat number); it stays in the
+  browser and leaves only in the e-mail the visitor sends. Slice 2 embeds the CRM's hosted form (an iframe from the CRM
   client host); the site never stores or forwards personal data itself.
 - **Prices are data owned by the CIS admin.** `content/pricing.json` is a reviewed snapshot; the CIS admin is the
   source. That includes the two list settings (founding-offer plans, combo products): the page text is written from
@@ -56,7 +57,7 @@ us-east-1 and alias records in the public Route 53 zone `lumiguides.it.com` of t
 versioned with a short noncurrent expiry), CloudFront with origin access control, a response headers policy with the
 security headers, `index.html` as the default root object and `404.html` for a missing page. The GitHub OIDC role
 `aa-website-dev-deploy` syncs the bucket and invalidates the distribution (`.github/workflows/deploy.yml`). No WAF:
-a CloudFront web ACL is not free and the site takes no input.
+a CloudFront web ACL is not free and the site receives no input.
 
 ## Slices
 

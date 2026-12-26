@@ -18,7 +18,7 @@ PRICING = {
     "_about": "test fixture",
     "currency": "USD",
     "content": {"starter": 10, "growth": 20, "business": 30, "enterprise_floor": 30},
-    "crm": {"core_per_seat": 4, "pro_per_seat": 6, "seats_min": 3},
+    "crm": {"core_per_seat": 4, "pro_per_seat": 6, "seats_min": 3, "seats_max": 40},
     "tripplanner": {"hosted": 7, "pro": 9},
     "terms": {
         "annual_months_paid": 10,
@@ -26,7 +26,13 @@ PRICING = {
         "founding_eligible_plans": ["content.growth", "content.business", "crm.*", "tripplanner.*"],
         "combo_products": ["content", "crm", "tripplanner"],
     },
-    "contact": {"email": "hello@example.test", "demo_subject": "Demo please & thanks"},
+    "contact": {
+        "email": "hello@example.test",
+        "security_email": "security@example.test",
+        "legal_email": "legal@example.test",
+        "demo_subject": "Demo please & thanks",
+        "reply_within_days": None,
+    },
 }
 
 
@@ -49,11 +55,11 @@ class BuildTest(unittest.TestCase):
         (self.site / name).write_text(body, encoding="utf-8")
 
     def test_fills_placeholders_and_copies_assets(self) -> None:
-        self.page("<p>{{content.starter}} USD, {{ crm.seats_min }} seats, {{derived.crm_core_min}}</p>")
+        self.page("<p>{{content.starter}} USD, {{ crm.seats_min }} seats, {{derived.combo_products}}</p>")
         (self.site / "assets" / "a.css").write_text("body{}", encoding="utf-8")
         out = self.dir / "dist"
         build.build(self.site, self.pricing, out)
-        self.assertEqual((out / "index.html").read_text(encoding="utf-8"), "<p>10 USD, 3 seats, 12</p>")
+        self.assertEqual((out / "index.html").read_text(encoding="utf-8"), "<p>10 USD, 3 seats, Content Studio, the CRM and the TripPlanner</p>")
         self.assertEqual((out / "assets" / "a.css").read_text(encoding="utf-8"), "body{}")
 
     def test_mailto_is_encoded(self) -> None:
@@ -94,10 +100,67 @@ class BuildTest(unittest.TestCase):
                     build.build(self.site, self.pricing, self.dir / "dist")
 
     def test_contact_email_checked(self) -> None:
-        self.write_pricing({**PRICING, "contact": {"email": "not-an-address", "demo_subject": "x"}})
         self.page("<p>x</p>")
+        for key in ("email", "security_email", "legal_email"):
+            for bad in ("not-an-address", None):
+                with self.subTest(key=key, bad=bad):
+                    self.write_pricing({**PRICING, "contact": {**PRICING["contact"], key: bad}})
+                    with self.assertRaisesRegex(build.BuildError, f"contact.{key} is not"):
+                        build.build(self.site, self.pricing, self.dir / "dist")
+
+    def test_seat_limits_checked(self) -> None:
+        crm = {k: v for k, v in PRICING["crm"].items() if k != "seats_max"}
+        for bad in (crm, {**crm, "seats_max": 2}):
+            with self.subTest(crm=bad):
+                self.write_pricing({**PRICING, "crm": bad})
+                with self.assertRaisesRegex(build.BuildError, "crm.seats_max"):
+                    build.load_pricing(self.pricing)
+
+    def with_reply(self, days: object) -> None:
+        self.write_pricing({**PRICING, "contact": {**PRICING["contact"], "reply_within_days": days}})
+
+    def test_reply_promise_shows_only_when_set(self) -> None:
+        """AA-1348: no reply time in the price file, no promise on the page."""
+        self.page("<p>Hi.<!-- reply-within --> We reply within {{derived.reply_within}}.<!-- /reply-within --></p>")
+        out = self.dir / "dist"
+        for days, text in ((None, "Hi."), (1, "Hi. We reply within 1 day."), (2, "Hi. We reply within 2 days.")):
+            with self.subTest(days=days):
+                self.with_reply(days)
+                build.build(self.site, self.pricing, out)
+                self.assertEqual((out / "index.html").read_text(encoding="utf-8"), f"<p>{text}</p>")
+
+    def test_bad_reply_time_or_block_fails(self) -> None:
+        for bad in (0, -1, 1.5, "2", True):
+            with self.subTest(bad=bad):
+                self.with_reply(bad)
+                with self.assertRaisesRegex(build.BuildError, "reply_within_days"):
+                    build.load_pricing(self.pricing)
+        self.with_reply(2)
+        self.page("<p><!-- reply-within -->x</p>")
+        with self.assertRaisesRegex(build.BuildError, "reply-within block"):
+            build.build(self.site, self.pricing, self.dir / "dist")
+
+    def test_empty_value_is_never_printed(self) -> None:
+        self.page("<p>{{contact.reply_within_days}}</p>")
         with self.assertRaises(build.BuildError):
             build.build(self.site, self.pricing, self.dir / "dist")
+
+    def test_repo_site_reply_promise_and_addresses(self) -> None:
+        """The real site: the promise is in two places once set and nowhere before; each page names its address."""
+        data = json.loads((ROOT / "content" / "pricing.json").read_text(encoding="utf-8"))
+        contact = data["contact"]
+        out = self.dir / "dist"
+        for days, places in ((None, 0), (2, 2)):
+            self.write_pricing({**data, "contact": {**contact, "reply_within_days": days}})
+            build.build(ROOT / "site", self.pricing, out)
+            page = (out / "index.html").read_text(encoding="utf-8")
+            self.assertEqual(page.count("We reply within 2 days."), places)
+            self.assertNotIn("reply-within", page)
+        security = (out / "security.html").read_text(encoding="utf-8")
+        self.assertIn(f'<span class="mail-addr">{contact["security_email"]}</span>', security)
+        for name in ("privacy.html", "terms.html", "cookies.html"):
+            self.assertIn(contact["legal_email"], (out / name).read_text(encoding="utf-8"))
+        self.assertNotIn(contact["legal_email"], page)
 
     def with_terms(self, **terms) -> None:
         self.write_pricing({**PRICING, "terms": {**PRICING["terms"], **terms}})

@@ -56,13 +56,13 @@ async function useEverything(page, reducedMotion) {
   await page.locator("#tp-plan button").nth(1).click();
   await page.locator("#tp-send").click();
   await page.locator("#tp-all").click();
-  await page.locator("#billing button[data-period='year']").click();
-  await page.locator(".pass").first().locator(".classes button").nth(1).click();
-  await page.locator("#e-founding").check();
+  await page.getByRole("radio", { name: /^Yearly/ }).check();
+  await page.getByRole("group", { name: /^Founding agency/ }).getByRole("radio", { name: "Yes" }).check();
   await page.locator("#e-plus").click();
-  await page.locator("#billing button[data-period='month']").click();
-  await page.locator("#e-founding").uncheck();
+  await page.getByRole("radio", { name: "Monthly" }).check();
   await page.locator("#e-minus").click();
+  await page.locator("#e-book ~ .copy-btn").click();
+  await expect(page.locator("#e-copyState")).not.toHaveText("");
   // Under reduced motion nothing moves, so the pause button is hidden (as in the mockup).
   if (reducedMotion === "reduce") await expect(page.locator("#motionToggle")).toBeHidden();
   else await page.locator("#motionToggle").click();
@@ -128,6 +128,98 @@ for (const c of CASES) {
   });
 }
 
+const CONTENT = "Content Studio, the base plan", CRM = "CRM, per seat", TP = "TripPlanner, per site";
+const choice = (page, group, name) => page.getByRole("group", { name: group }).getByRole("radio", { name });
+/** The decoded parts of a mailto: link. */
+function mail(href) {
+  const [to, query] = href.slice("mailto:".length).split("?");
+  const parts = Object.fromEntries(query.split("&").map((p) => [p.slice(0, p.indexOf("=")), decodeURIComponent(p.slice(p.indexOf("=") + 1))]));
+  return { to, ...parts };
+}
+const usd = (n) => n.toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
+
+test("the estimate travels in the demo e-mail and can be copied as the same text", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("/");
+  const book = page.locator("#e-book"), header = page.locator(".nav-cta a"), contact = page.locator("#contact .btn-gold");
+  // Untouched: only the configurator's own button carries the (default) estimate.
+  expect(mail(await book.getAttribute("href")).body).toContain("Content Studio Growth");
+  expect(mail(await header.getAttribute("href")).body).toBeUndefined();
+
+  await page.getByRole("radio", { name: /^Yearly/ }).check();
+  await choice(page, CONTENT, /^Business/).check();
+  await choice(page, CRM, /^Pro/).check();
+  await choice(page, TP, "None").check();
+  const seats = pricing.crm.seats_min + 4, m = pricing.terms.annual_months_paid;
+  await page.getByLabel("CRM seats").fill(String(seats));
+
+  const content = pricing.content.business * m, crm = pricing.crm.pro_per_seat * seats * m;
+  const href = await book.getAttribute("href"), sent = mail(href);
+  expect(href).not.toMatch(/[\s"<>]/);
+  expect(sent.to).toBe(pricing.contact.email);
+  expect(sent.subject).toBe(pricing.contact.demo_subject);
+  const lines = sent.body.split("\r\n");
+  expect(lines).toContain(`Billing period: yearly (12 months for the price of ${m})`);
+  expect(lines).toContain(`Content Studio Business: ${usd(content)} USD`);
+  expect(lines).toContain(`CRM Pro, ${seats} seats: ${usd(crm)} USD`);
+  expect(lines).toContain("Founding agency: no");
+  expect(sent.body).not.toContain("TripPlanner");
+  expect(lines.find((l) => l.startsWith("Estimated total:"))).toContain(`${usd(content + crm)} USD per year, excluding taxes`);
+  // The visitor's own estimate also travels from the header and the contact section, not from the Enterprise link.
+  expect(await header.getAttribute("href")).toBe(href);
+  expect(await contact.getAttribute("href")).toBe(href);
+  expect(await page.locator("#e-content a").getAttribute("href")).not.toContain("body=");
+
+  await page.locator("#e-book ~ .copy-btn").click();
+  await expect(page.locator("#e-copyState")).toHaveText("Estimate copied");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(sent.body.replace(/\r\n/g, "\n"));
+});
+
+test("without clipboard access the estimate text is opened and selected", async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, "clipboard", { value: undefined }));
+  await page.goto("/");
+  await page.locator("#e-book ~ .copy-btn").click();
+  await expect(page.locator("#e-text")).toBeVisible();
+  expect(await page.evaluate(() => getSelection().toString())).toContain("Estimated total:");
+});
+
+test("the configurator shows one price per plan, for the chosen billing period", async ({ page }) => {
+  await page.goto("/");
+  const growth = page.locator("#e-content .opt-price").nth(1);
+  await expect(growth).toHaveText(`${usd(pricing.content.growth)} USD a month`);
+  await page.getByRole("radio", { name: /^Yearly/ }).check();
+  await expect(growth).toHaveText(`${usd(pricing.content.growth * pricing.terms.annual_months_paid)} USD a year`);
+  await expect(page.locator("#estimator .unit").filter({ hasText: "a month" })).toHaveCount(0);
+});
+
+test("the seat field keeps to the limits of the price file, by keyboard only", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const field = page.getByLabel("CRM seats"), { seats_min: min, seats_max: max } = pricing.crm;
+  const line = page.locator("#e-lines li").nth(1);
+  await choice(page, CRM, /^Core/).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(choice(page, CRM, /^Pro/)).toBeChecked();
+  await page.keyboard.press("Tab"); // the "fewer" button is disabled at the minimum, so the field is next
+  await expect(field).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type(String(max + 1));
+  await expect(field).toHaveAttribute("aria-invalid", "true");
+  await page.keyboard.press("Tab");
+  await expect(field).toHaveValue(String(max));
+  await expect(line).toContainText(`${max} seats`);
+  await expect(page.locator("#e-plus")).toBeDisabled();
+  await field.fill("0");
+  await field.blur();
+  await expect(field).toHaveValue(String(min));
+  await field.fill("");
+  await field.blur();
+  await expect(field).toHaveValue(String(min));
+  await expect(page.locator("#e-minus")).toBeDisabled();
+  await choice(page, CRM, "None").check();
+  await expect(field).toBeDisabled();
+});
+
 test("missing page answers 404 with the site's page, under the CSP", async ({ page }) => {
   const problems = watch(page);
   const res = await page.goto("/no-such-page");
@@ -167,7 +259,8 @@ for (const c of [CASES[0], CASES[3]]) {
       if (legal.draft) await expect(page.locator(".draft-note")).toContainText("Draft – pending legal review.");
       for (const l of LEGAL) await expect(page.locator(`.site-foot a[href="${l.path}"]`)).toHaveCount(1);
       await expect(page.locator(`.site-foot a[href="${legal.path}"]`)).toHaveAttribute("aria-current", "page");
-      await expect(page.locator(".legal-doc .mail-addr").first()).toHaveText(pricing.contact.email);
+      const address = legal.path === "/security" ? pricing.contact.security_email : pricing.contact.legal_email;
+      await expect(page.locator(".legal-doc .mail-addr").first()).toHaveText(address);
       expect(await page.locator(".brand img").evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       expect(await page.evaluate(() => [localStorage.length, sessionStorage.length, document.cookie])).toEqual([0, 0, ""]);
